@@ -198,8 +198,8 @@ function grow(ctx: HouseContext, d: Draft): boolean {
     for (const b of soft) b.beam.depth = step(b.beam.depth + 0.05, 0.05);
     if (soft.length) more = true;
     if (soft.length < d.beams.length / 6) for (const c of d.columns) {
-      if (c.parts[0]!.shape !== 'rect' || c.w >= 0.6) continue;
-      if (c.w <= c.d + 0.101) c.w = step(c.w + 0.05, 0.05);
+      if (c.parts[0]!.shape !== 'rect' || (c.w >= 0.75 && c.d >= 0.6)) continue;
+      if (c.d >= 0.6 || (c.w < 0.75 && c.w <= c.d + 0.101)) c.w = step(c.w + 0.05, 0.05);
       else c.d = step(c.d + 0.05, 0.05);
       for (const p of c.parts) Object.assign(p, placed(ctx, c.plan, c.w, c.d), { width: c.w, depth: c.d });
       more = true;
@@ -216,7 +216,7 @@ function grow(ctx: HouseContext, d: Draft): boolean {
       if (!next) continue;
       [c.w, c.d] = [next.width, next.depth];
     } else {
-      if (c.w >= 0.9 && c.d >= 0.6) continue;
+      if (c.w >= 1.1 && c.d >= 0.6) continue;
       const big = worst.use > 1.5 ? 0.1 : 0.05;
       const { mx, my } = worst.worst;
       // Longer along the way it bends most. Never slimmer than half as wide as long.
@@ -413,8 +413,10 @@ export function setOut(project: Project): SetOut {
   // How deep the footings lie changes the length of the lowest columns, and with it a little of everything.
   const taken = new Set(ctx.byKind.footing.flatMap((f) => f.columns ?? []));
   let footings: Footing[] = [];
+  /** Forces at the feet of the last rounds together. New footings change them a little, so each is made for all it has felt. */
+  let felt: Record<Id, FootForce[]> = {};
   const whole = (): HouseContext => houseContext({ ...next, entities: { ...next.entities, ...Object.fromEntries(footings.map((f) => [f.id, f])) } });
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 5; pass++) {
     let grown = false;
     for (let round = 0; round < (pass ? 5 : 18) && grow(whole(), draft); round++) {
       next = put(base, draft);
@@ -425,7 +427,8 @@ export function setOut(project: Project): SetOut {
     if (!solved.results.length) break;
     const feet = feetOf(now, solved);
     if (footings.length && !grown && footings.every((f) => footUse(now, feet, f) <= 1)) break;
-    footings = setFootings(now, feet, taken);
+    felt = Object.fromEntries(Object.entries(feet).map(([id, f]) => [id, pass > 1 ? [...f, ...(felt[id] ?? [])] : f]));
+    footings = setFootings(now, felt, taken);
   }
   return {
     entities: [...draft.columns.flatMap((c) => c.parts), ...draft.beams.map((b) => b.beam), ...footings], remove, mark: houseMark(base),
