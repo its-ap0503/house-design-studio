@@ -6,6 +6,7 @@ import { assembly, assemblyThickness } from '@/catalog/assemblies';
 import { type Region, bounds, ccw, offsetRegions, pointInRegion, region, regionArea, subtract } from '@/geometry/polygon';
 import { dist, mad, norm, sub } from '@/geometry/vec';
 import type { Beam, Column, RoomType, Slab, Vec2 } from '@/model/types';
+import { framed } from './area';
 import { WEIGHT } from './materials';
 import type { FrameModel, Member } from './model';
 import { type LoadCase, emptyCase } from './solve';
@@ -133,7 +134,8 @@ function press(c: LoadCase, h: Hit, load: number): void {
 }
 
 /** Works out what everything weighs and which beam carries it. */
-export function takeLoads(ctx: HouseContext, model: FrameModel): Takedown {
+export function takeLoads(house: HouseContext, model: FrameModel): Takedown {
+  const ctx = framed(house);
   const { project, levels, geoms } = ctx;
   const s = project.structure;
   const n = levels.length;
@@ -199,14 +201,15 @@ export function takeLoads(ctx: HouseContext, model: FrameModel): Takedown {
     if (level < 0 || floor < 1) continue;
     const out = subtract([region(ccw(e.polygon), e.holes)], offsetRegions(ctx.slabs[floor] ?? [], 0.01)).filter((r) => regionArea(r) > 0.3);
     for (const r of out) {
-      // A canopy on posts of its own, away from the house, is none of the frame's business.
+      // Posts of its own take half of a canopy. One that stands away from the house is none of the frame's business.
+      const half = ctx.byKind.column.filter((c) => c.decorative && c.levelId === e.levelId && pointInRegion(c.position, r)).length > 1 ? 0.5 : 1;
       let near = Infinity;
       for (const [w, h, p] of cells([r], 0.25)) {
         const dA = w * h;
-        const d = put(floor, p, (e.thickness * WEIGHT.concrete + (e.use === 'canopy' ? 0.5 : s.finishes)) * dA, 'slabs', 6);
+        const d = put(floor, p, (e.thickness * WEIGHT.concrete + (e.use === 'canopy' ? 0.5 : s.finishes)) * dA * half, 'slabs', 6);
         if (d === null) continue;
         near = Math.min(near, d);
-        put(floor, p, (e.use === 'canopy' ? 0.75 : liveLoad('balcony', s.liveFloor)) * dA, 'live', 6);
+        put(floor, p, (e.use === 'canopy' ? 0.75 : liveLoad('balcony', s.liveFloor)) * dA * half, 'live', 6);
       }
       if (near < 0.8) overhangs.push({ floor, slab: e, region: r });
       if (e.railing && e.railing !== 'none') for (let i = 0; i < r.outer.length; i++) along(r.outer[i]!, r.outer[(i + 1) % r.outer.length]!, 0.25, (p, l) => put(floor, p, (e.railing === 'solid' ? 2.4 : 0.7) * l, 'walls', 6));
@@ -296,8 +299,10 @@ export function takeLoads(ctx: HouseContext, model: FrameModel): Takedown {
     const w = c.shape === 'steel' ? 0.8 : (c.shape === 'round' ? (Math.PI * c.width ** 2) / 4 : c.width * c.depth) * WEIGHT.concrete;
     for (let i = 0; i + 1 < m.stops.length; i++) {
       const load = w * (m.stops[i + 1]! - m.stops[i]!);
-      down(m.nodes[i]!, load / 2);
-      down(m.nodes[i + 1]!, load / 2);
+      // What rests on the footing itself would never pass through the column, so the top end gets it.
+      const low = model.nodes[m.nodes[i]!]!.fixed ? 0 : load / 2;
+      down(m.nodes[i]!, low);
+      down(m.nodes[i + 1]!, load - low);
       parts.columns += load;
     }
     const own = (w * levels[m.floor]!.height) / 2;

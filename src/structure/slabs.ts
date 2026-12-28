@@ -1,7 +1,8 @@
 import type { HouseContext } from '@/build/house';
 import { type Region, innerPoint, orientedBounds, orientedRect, pointInRegion, region, regionArea, subtract } from '@/geometry/polygon';
 import { dist, fromAngle, mad, nearestOnSegment, norm, perp, sub } from '@/geometry/vec';
-import type { Beam, Vec2 } from '@/model/types';
+import type { Beam, Id, Vec2 } from '@/model/types';
+import { framed } from './area';
 import { type Check, kNm } from './beams';
 import type { Code } from './codes';
 import { barArea, barWeight, bendingSteel, bendingStrength } from './concrete';
@@ -19,6 +20,8 @@ export interface SlabDesign {
   id: string;
   kind: 'slab';
   floor: number;
+  /** The balcony or canopy, when it is one. */
+  slabId?: Id;
   region: Region;
   /** Middle of the widest part. */
   middle: Vec2;
@@ -71,7 +74,8 @@ export function plateFactors(ratio: number, on: readonly boolean[]): { short: nu
 }
 
 /** Slab panels of a floor: what is left between the beams. */
-export function panelsOf(ctx: HouseContext, model: FrameModel, floor: number): Region[] {
+export function panelsOf(house: HouseContext, model: FrameModel, floor: number): Region[] {
+  const ctx = framed(house);
   const bands: Region[] = (model.beamsOn[floor] ?? []).map((m) => {
     const b = m.entity as Beam;
     const d = norm(sub(b.b, b.a));
@@ -117,7 +121,8 @@ function meshCheck(code: Code, fc: number, fy: number, title: string, moment: nu
 }
 
 /** Designs all slabs of the house. */
-export function designSlabs(ctx: HouseContext, model: FrameModel, loads: Takedown, code: Code, fc: number, fy: number): SlabDesign[] {
+export function designSlabs(house: HouseContext, model: FrameModel, loads: Takedown, code: Code, fc: number, fy: number): SlabDesign[] {
+  const ctx = framed(house);
   const out: SlabDesign[] = [];
   const g = code.gravity;
   for (let floor = 1; floor <= ctx.levels.length; floor++) {
@@ -137,13 +142,17 @@ export function designSlabs(ctx: HouseContext, model: FrameModel, loads: Takedow
       const box = orientedBounds(r.outer);
       const [a, b] = [box.angle, box.angle + Math.PI / 2].map((q) => ({ q, c: chord(r, heart.point, fromAngle(q)) }));
       const [sh, lo] = a!.c[1] - a!.c[0] <= b!.c[1] - b!.c[0] ? [a!, b!] : [b!, a!];
-      const short = sh.c[1] - sh.c[0];
+      // In an L the slab spans across its widest part, not from tip to tip.
+      const short = Math.min(sh.c[1] - sh.c[0], heart.radius * 2.3);
       const long = lo.c[1] - lo.c[0];
-      const beyond = (q: number, s: number): boolean => {
+      // Looked at in three places along the edge, since a neighbour may cover only part of it.
+      const beyond = (q: number, s: number, other: [number, number], least = 2): boolean => {
         const p = mad(heart.point, fromAngle(q), s);
-        return all.some((x) => pointInRegion(p, x));
+        return [0.25, 0.5, 0.75].filter((k) => all.some((x) => pointInRegion(mad(p, perp(fromAngle(q)), other[0] + (other[1] - other[0]) * k), x))).length >= least;
       };
-      const goesOn: SlabDesign['goesOn'] = [beyond(sh.q, sh.c[0] - 0.6), beyond(sh.q, sh.c[1] + 0.6), beyond(lo.q, lo.c[0] - 0.6), beyond(lo.q, lo.c[1] + 0.6)];
+      const flip = ([a, b]: [number, number]): [number, number] => [-b, -a];
+      const [ls, ss] = lo === b ? [lo.c, flip(sh.c)] : [flip(lo.c), sh.c];
+      const goesOn: SlabDesign['goesOn'] = [beyond(sh.q, sh.c[0] - 0.6, ls), beyond(sh.q, sh.c[1] + 0.6, ls), beyond(lo.q, lo.c[0] - 0.6, ss), beyond(lo.q, lo.c[1] + 0.6, ss)];
       // An edge without a beam under it leaves the slab to stick out.
       const heldAt = (q: number, s: number): boolean => {
         const p = mad(heart.point, fromAngle(q), s);
@@ -159,7 +168,9 @@ export function designSlabs(ctx: HouseContext, model: FrameModel, loads: Takedow
       const sideways = held[2] && held[3];
       let type: SlabDesign['type'];
       let moments: SlabDesign['moments'];
-      if (!narrow && !sideways && short > 0.4) {
+      // With beams on three sides, or on two and the way between them long, it is stiffer to reach out from the nearest one.
+      const juts = !narrow && (!sideways || (held[0] !== held[1] && short * 2 < long && beyond(sh.q, held[0] ? sh.c[0] - 0.6 : sh.c[1] + 0.6, ls, 1)));
+      if (juts && short > 0.4) {
         type = 'cantilever';
         const l = held[0] || held[1] ? short : long;
         moments = { short: 0, long: 0, edge: (w * l * l) / 2 };
@@ -184,7 +195,8 @@ export function designSlabs(ctx: HouseContext, model: FrameModel, loads: Takedow
       const across = type === 'one way' && !narrow ? reach : type === 'cantilever' ? (held[0] || held[1] ? short : long) : span;
       const ratio = across / (code.id === 'ACI' ? t : d1);
       const needed = steel(type === 'cantilever' ? moments.edge : moments.short, d1) / d1;
-      const [main, limit] = stiffen(code, fc, fy, kind, needed, type === 'cantilever' ? top : bottom[0], d1, t, ratio);
+      const plate = type === 'both ways' ? code.plate?.(Math.max(1, reach / span), fy) : undefined;
+      const [main, limit] = plate ? [bottom[0], plate] : stiffen(code, fc, fy, kind, needed, type === 'cantilever' ? top : bottom[0], d1, t, ratio);
       if (type === 'cantilever') Object.assign(top, main);
       else bottom[0] = main;
       const checks: Check[] = [];
@@ -222,7 +234,7 @@ export function designSlabs(ctx: HouseContext, model: FrameModel, loads: Takedow
     const checks = [meshCheck(code, fc, fy, 'Bending where it leaves the house', m, top, d), { title: 'Stiff enough not to sag', use: ratio / limit, acts: `reaches out ${ratio.toFixed(1)} × depth`, takes: `up to ${limit.toFixed(1)} × depth` }];
     const heart = innerPoint(o.region);
     out.push({
-      id: `overhang:${o.slab.id}:${i}`, kind: 'slab', floor: o.floor, region: o.region, middle: heart.point, angle: outward(o.region, beams.map((b) => b.entity as Beam), heart.point), short: far, long: regionArea(o.region) / Math.max(far, 0.2), thickness: t, type: 'cantilever',
+      id: `overhang:${o.slab.id}:${i}`, kind: 'slab', floor: o.floor, slabId: o.slab.id, region: o.region, middle: heart.point, angle: outward(o.region, beams.map((b) => b.entity as Beam), heart.point), short: far, long: regionArea(o.region) / Math.max(far, 0.2), thickness: t, type: 'cantilever',
       goesOn: [true, false, false, false], bottom: [spread, spread], top, checks, use: Math.max(...checks.map((c) => c.use)), load: { dead, live }, moments: { short: 0, long: 0, edge: m },
     });
   }

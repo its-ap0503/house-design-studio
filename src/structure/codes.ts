@@ -53,6 +53,8 @@ export interface Code {
   };
   /** Least depth of a beam or slab that keeps it from sagging, as span / depth. */
   slender: (kind: 'cantilever' | 'simple' | 'end' | 'inner', part: 'beam' | 'slab', fy: number, rho: number, rhoNeeded: number, rhoTop: number, fc: number) => number;
+  /** The same for slabs that carry both ways, where the code has a rule of its own. `ratio` is the long span over the short one. */
+  plate?: (ratio: number, fy: number) => number;
   combos: (quake: boolean, wind: boolean) => Combo[];
   /** Factor on dead and live load that rules slabs and footings. */
   gravity: { dead: number; live: number };
@@ -146,6 +148,8 @@ const ACI: Code = {
   punchAt: 0.5,
   steel: { beamMin: (fc, fy) => Math.max(1.4 / fy, (0.25 * Math.sqrt(fc)) / fy), beamMax: 0.025, columnMin: 0.01, columnMax: 0.04, slabMin: () => 0.0018 },
   slender: (kind, part, fy) => (part === 'beam' ? { cantilever: 8, simple: 16, end: 18.5, inner: 21 } : { cantilever: 10, simple: 20, end: 24, inner: 28 })[kind] / (0.4 + fy / 700),
+  // Table 8.3.1.2 for slabs on stiff beams, turned into the short span over the thickness.
+  plate: (ratio, fy) => Math.min((36 + 9 * ratio) / (0.8 + fy / 1400), 40) / ratio,
   // Wind speeds are asked for as they come up once in fifty years, hence 1.6.
   combos: (quake, wind) => [only(1.4, 0), only(1.2, 1.6), ...(quake ? [...sideways('quake', 1.2, 1, 1), ...sideways('quake', 0.9, 0, 1)] : []), ...(wind ? [...sideways('wind', 1.2, 1, 1.6), ...sideways('wind', 0.9, 0, 1.6)] : [])],
   gravity: { dead: 1.2, live: 1.6 },

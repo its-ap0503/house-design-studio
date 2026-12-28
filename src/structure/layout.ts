@@ -1,8 +1,9 @@
 import type { HouseContext } from '@/build/house';
 import { stairLayout } from '@/build/stairs';
-import { type Region, bounds, innerPoint, orientedBounds, orientedRect, pointInRegion, pointInRing, region, regionArea, subtract } from '@/geometry/polygon';
+import { type Region, bounds, innerPoint, offsetRegions, orientedBounds, orientedRect, pointInRegion, pointInRing, region, regionArea, subtract } from '@/geometry/polygon';
 import { cross, dist, dot, fromAngle, mad, nearestOnSegment, perp } from '@/geometry/vec';
 import type { Vec2 } from '@/model/types';
+import { type FrameContext, framed } from './area';
 import { type Line, type Run, type Span, along, clipLine, covers, crossing, joinSpans, offLine, onLine, wallLines } from './lines';
 
 /*
@@ -62,7 +63,7 @@ function takeAway(list: readonly Span[], cut: readonly Span[]): Span[] {
 /** Longest slab that still works with this thickness, m. */
 export const slabReach = (thickness: number): number => Math.min(5.2, Math.max(2.8, thickness * 31));
 
-function mainSpans(ctx: HouseContext, lines: Line[], index: number, maxSpan: number): Floor {
+function mainSpans(ctx: FrameContext, lines: Line[], index: number, maxSpan: number): Floor {
   const area = ctx.slabs[index]!;
   const floor: Floor = { index, area, main: new Map(), minor: new Map() };
   const outsideGlass = (l: Line, r: Run): boolean => {
@@ -70,10 +71,12 @@ function mainSpans(ctx: HouseContext, lines: Line[], index: number, maxSpan: num
     const foot = ctx.geoms[r.level]!.footprint;
     return [0.35, -0.35].some((k) => !foot.some((q) => pointInRegion(mad(m, l.n, k), q)));
   };
-  const heavy = (l: Line, r: Run): boolean => r.kind === 'outside' || r.kind === 'bearing' || (r.kind === 'glass' && outsideGlass(l, r));
+  const heavy = (l: Line, r: Run): boolean => r.kind === 'outside' || r.kind === 'bearing' || r.kind === 'edge' || (r.kind === 'glass' && outsideGlass(l, r));
+  // The line may run a hand's width beside the wall, and so just outside the edge of the floor.
+  const wide = offsetRegions(area, 0.17);
   const below = new Map<Line, Span[]>();
   for (const l of lines) {
-    const spans = l.runs.filter((r) => r.level === index - 1 && heavy(l, r)).flatMap((r) => clipLine(l, area, r.from, r.to));
+    const spans = l.runs.filter((r) => r.level === index - 1 && heavy(l, r)).flatMap((r) => clipLine(l, wide, r.from, r.to));
     if (spans.length) below.set(l, joinSpans(spans, 0.3));
   }
   for (const l of lines) {
@@ -174,7 +177,6 @@ function splitSlabs(ctx: HouseContext, lines: Line[], floor: Floor): void {
       const box = orientedBounds(face.outer);
       // Measured across the widest part, which also works for floors in the shape of an L.
       const heart = innerPoint(face);
-      if (heart.radius * 2 <= reach) continue;
       const chord = (angle: number): { d: Vec2; from: number; to: number } => {
         const d = fromAngle(angle);
         const l: Line = { d, n: perp(d), c: dot(heart.point, perp(d)), runs: [] };
@@ -185,6 +187,8 @@ function splitSlabs(ctx: HouseContext, lines: Line[], floor: Floor): void {
       const sides = [chord(box.angle), chord(box.angle + Math.PI / 2)].sort((p, q) => q.to - q.from - p.to + p.from) as [ReturnType<typeof chord>, ReturnType<typeof chord>];
       const large = sides[0].to - sides[0].from;
       const small = sides[1].to - sides[1].from;
+      // A round corner of an L reaches further than its widest circle.
+      if (heart.radius * 2 <= reach && large <= reach * 1.25) continue;
       if (small <= reach || (small <= reach * 1.08 && large < small * 1.35)) continue;
       // Beams run across the short way, or the long way where walls make that the better choice.
       const ways = sides.slice(0, large < Math.min(small * 1.5, 7.5) ? 2 : 1).map((side, k) => rowOfBeams(floor, lines, face, heart.point, side, k ? large : small, reach));
@@ -239,7 +243,8 @@ function aroundStairs(ctx: HouseContext, lines: Line[], floor: Floor): void {
       ring = orientedRect(b.center, b.width, b.depth, b.angle);
     }
     const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as const).filter(([p, q]) => dist(p, q) > 0.8).sort((e, f) => dist(f[0], f[1]) - dist(e[0], e[1]));
-    for (const [p, q] of edges) {
+    // The beam along one edge may be what holds the end of the next, so those with nothing close by wait for a second round.
+    for (const [slack, [p, q]] of [1.2, Infinity].flatMap((s) => edges.map((e) => [s, e] as const))) {
       const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       const near = [...floor.main.keys(), ...floor.minor.keys()].some((l) => {
         const d = { x: q.x - p.x, y: q.y - p.y };
@@ -262,7 +267,7 @@ function aroundStairs(ctx: HouseContext, lines: Line[], floor: Floor): void {
       }
       const lo = Math.max(...meets.filter((x) => x < s - half + 0.6));
       const hi = Math.min(...meets.filter((x) => x > s + half - 0.6));
-      if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi - lo > 8 || hi - lo < 0.8) continue;
+      if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi - lo > Math.min(10, half * 2 + slack) || hi - lo < 0.8) continue;
       lines.push(line);
       floor.minor.set(line, [[lo, hi]]);
     }
@@ -299,7 +304,7 @@ export function spotCost(ctx: HouseContext, level: number, p: Vec2): number {
     const layout = stairLayout(s, s.rise ?? ctx.levels[at]!.height);
     if (!wall && pointInRing(p, at === level ? layout.footprint : layout.void)) return BLOCKED;
   }
-  if (wall) return 0;
+  if (wall || ctx.byKind.column.some((c) => c.decorative && c.width > 0.2 && c.levelId === ctx.levels[level]!.id && dist(c.position, p) < 0.3)) return 0;
   if (glass) return 1.5;
   if (g.footprint.some((r) => pointInRegion(p, r))) return near < 0.3 ? 4 : IN_ROOM;
   if (ctx.byKind.slab.some((s) => s.use === 'driveway' && pointInRing(p, s.polygon))) return 3;
@@ -307,7 +312,8 @@ export function spotCost(ctx: HouseContext, level: number, p: Vec2): number {
 }
 
 /** Sets out the whole frame. `fixed` are columns that are already there and stay. */
-export function planFrame(ctx: HouseContext, maxSpan: number, fixed: readonly { at: Vec2; from: number; to: number }[] = []): FramePlan {
+export function planFrame(house: HouseContext, maxSpan: number, fixed: readonly { at: Vec2; from: number; to: number }[] = []): FramePlan {
+  const ctx = framed(house);
   const lines = wallLines(ctx);
   const n = ctx.levels.length;
   const floors: Floor[] = [];
@@ -367,7 +373,7 @@ export function planFrame(ctx: HouseContext, maxSpan: number, fixed: readonly { 
         // Narrow piers between two windows, and places in line with a column across the room.
         for (const s of besideOpenings(ctx, l, f - 1)) offer(s, 1.6);
         for (const c of here) if (Math.abs(offLine(l, c.at)) > 1) offer(along(l, c.at), 1.15);
-        for (const c of ctx.byKind.column) if (c.decorative && Math.abs(offLine(l, c.position)) < 0.35) offer(along(l, c.position), 0.9);
+        for (const c of ctx.byKind.column) if (c.decorative && c.width > 0.2 && Math.abs(offLine(l, c.position)) < 0.35 && c.levelId === ctx.levels[f - 1]!.id) offer(along(l, c.position), 0.9);
         for (const c of here) if (Math.abs(offLine(l, c.at)) < 0.2) picks.push({ s: along(l, c.at), cost: 0, from: c.from });
         const gap = (g: number): number => (g < 1.4 ? 2.5 * (1.4 - g) + 0.6 : 0) + 0.3 * (g / maxSpan) ** 2 + (g > maxSpan ? (g - maxSpan) * 1.5 : 0) + (g > maxSpan * 1.5 ? (g - maxSpan * 1.5) * 7 : 0);
         // An end rests on a beam that runs past it, or else it sticks out from the last column.
@@ -420,8 +426,8 @@ export function planFrame(ctx: HouseContext, maxSpan: number, fixed: readonly { 
 function besideOpenings(ctx: HouseContext, l: Line, level: number): number[] {
   const out: number[] = [];
   for (const r of l.runs) {
-    if (r.level > level) continue;
-    const g = ctx.geoms[r.level]!.walls.get(r.wallId)!;
+    const g = r.level > level ? undefined : ctx.geoms[r.level]!.walls.get(r.wallId);
+    if (!g) continue;
     for (const o of g.openings) for (const k of [-1, 1]) out.push(along(l, mad(g.wall.a, g.dir, o.t + k * (o.width / 2 + CLEAR + 0.002))));
   }
   return out;
@@ -459,7 +465,7 @@ function tieAcross(ctx: HouseContext, floor: Floor, columns: readonly PlannedCol
     // A beam put in the open only to make a slab smaller is not needed next to this one.
     for (const [m, spans] of floor.minor) {
       if (m === line || m.runs.length || Math.abs(cross(m.d, line.d)) > 0.02 || Math.abs(offLine(line, onLine(m, spans[0]![0]))) > 1.3) continue;
-      const kept = takeAway(spans, [[lo - 0.3, hi + 0.3]]);
+      const kept = takeAway(spans, [[lo, hi]]).filter(([a, b]) => b - a > 0.6);
       if (kept.length) floor.minor.set(m, kept);
       else floor.minor.delete(m);
     }
@@ -467,7 +473,7 @@ function tieAcross(ctx: HouseContext, floor: Floor, columns: readonly PlannedCol
   }
 }
 
-const weight = (l: Line): number => (l.runs.some((r) => r.kind === 'outside') ? 2 : l.runs.some((r) => r.kind === 'bearing') ? 1 : 0);
+const weight = (l: Line): number => (l.runs.some((r) => r.kind === 'outside') ? 2 : l.runs.some((r) => r.kind === 'bearing' || r.kind === 'edge') ? 1 : 0);
 const byWeight = (a: Line, b: Line): number => weight(b) - weight(a) || b.runs.length - a.runs.length;
 
 const onBeam = (floor: Floor | undefined, p: Vec2): boolean => Boolean(floor) && [...floor!.main].some(([l, spans]) => Math.abs(offLine(l, p)) < 0.1 && covers(spans, along(l, p), 0.1));
@@ -482,7 +488,12 @@ function cutAtSupports(floor: Floor, columns: readonly PlannedColumn[], line: Li
   const at = [a, ...stops.filter((s) => s > a + 0.3 && s < b - 0.3).sort((p, q) => p - q), b].filter((s, i, list) => i === 0 || s - list[i - 1]! > 0.25);
   if (at[at.length - 1] !== b) at[at.length - 1] = b;
   const out: PlannedBeam[] = [];
-  for (let i = 0; i + 1 < at.length; i++) out.push({ floor: floor.index, line, from: at[i]!, to: at[i + 1]!, minor });
+  const onColumn = (s: number): boolean => columns.some((c) => c.from <= floor.index - 1 && c.to >= floor.index - 1 && dist(c.at, onLine(line, s)) < 0.3);
+  for (let i = 0; i + 1 < at.length; i++) {
+    // Between two columns this close a beam would only be a stiff block that an earthquake breaks first. The slab bridges the gap.
+    if (at[i + 1]! - at[i]! < 1 && onColumn(at[i]!) && onColumn(at[i + 1]!)) continue;
+    out.push({ floor: floor.index, line, from: at[i]!, to: at[i + 1]!, minor });
+  }
   return out;
 }
 

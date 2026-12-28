@@ -758,8 +758,16 @@ function slabs(h: Shell): void {
     const roofed = single ? p.type !== 'deck' : over.length > 0;
     if (roofed) posts(h, p);
     if (single && !pitched && p.type !== 'deck') {
-      const top = Math.min(spec.storey - 0.12, h.head + 0.55);
+      const top = Math.max(spec.storey - 0.42, Math.min(spec.storey - 0.12, h.head + 0.55));
       lay(p, d.slab(ground, simplifyRing(shape), 'canopy', 'roof-terrace', { top, thickness: 0.18, soffit: facade.roof.soffit, name: '' }));
+    }
+  }
+
+  // Whatever lies over an open terrace higher up stands on columns too.
+  for (let li = 1; li + 1 < spec.floors.length; li++) {
+    for (const p of h.places.filter((q) => q.level === li && (q.type === 'terrace' || q.type === 'verandah'))) {
+      const b = p.box;
+      if (h.places.some((q) => q.level === li + 1 && q.type !== 'garden' && q.type !== 'courtyard' && q.cells.some((c) => Math.min(c.rect.x1, b.x1) - Math.max(c.rect.x0, b.x0) > 0.6 && Math.min(c.rect.y1, b.y1) - Math.max(c.rect.y0, b.y0) > 0.6))) posts(h, p);
     }
   }
 
@@ -808,8 +816,9 @@ function slabs(h: Shell): void {
       if (!sheltered) {
         const q = (a: number, s: number): Vec2 => ({ x: at.x + out.x * a + side.x * s, y: at.y + out.y * a + side.y * s });
         const reach = tier === 'luxury' ? 2 : 1.2;
+        const thickness = tier === 'luxury' ? 0.18 : 0.14;
         const half = w / 2 + 0.1;
-        d.slab(ground, [q(-0.02, -half), q(reach, -half), q(reach, half), q(-0.02, half)], 'canopy', facade.facade.trim, { top: door.height + 0.42, thickness: 0.14, soffit: /cladding|cedar|teak|oak|wood/.test(facade.facade.accent) ? facade.facade.accent : facade.roof.soffit });
+        d.slab(ground, [q(-0.02, -half), q(reach, -half), q(reach, half), q(-0.02, half)], 'canopy', facade.facade.trim, { top: door.height + 0.42, thickness, soffit: /cladding|cedar|teak|oak|wood/.test(facade.facade.accent) ? facade.facade.accent : facade.roof.soffit });
         if (tier === 'luxury' && facade.features.includes('columns')) for (const s of [-1, 1]) d.column(ground, q(reach - 0.25, s * (half - 0.25)), column(h, door.height + 0.28 + (plinth > 0 ? 0 : 0)));
       }
     }
@@ -842,7 +851,8 @@ function posts(h: Shell, p: Place): void {
   const inside = h.places.filter((q) => q.level === p.level && q.id).flatMap((q) => q.cells.map((c) => c.rect));
   const near = (x: number, y: number): boolean => inside.some((q) => x > q.x0 - 0.3 && x < q.x1 + 0.3 && y > q.y0 - 0.3 && y < q.y1 + 0.3);
   const most = p.type === 'verandah' ? 2.7 : 5.2;
-  const inset = 0.12;
+  // Flush with the walls above and below.
+  const inset = Math.max(0, (column(h).width ?? 0.3) / 2 - HALF);
   const done: Vec2[] = [];
   const put1 = (x: number, y: number): void => {
     if (near(x, y) || done.some((q) => Math.hypot(q.x - x, q.y - y) < 0.6)) return;

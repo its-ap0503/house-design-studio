@@ -129,7 +129,15 @@ export function designFooting(code: Code, fc: number, fy: number, soil: number, 
     shear = Math.max(shear, press * Math.max(0, outW - d));
   }
   const row = [...spots].sort((a, b) => a.y - b.y);
-  if (spots.length === 1) {
+  if (f.shape === 'raft') {
+    // Works like a slab hung upside down on the columns.
+    const near = (p: (typeof spots)[0]): number => Math.min(...spots.map((o) => (o === p ? Infinity : Math.hypot(o.x - p.x, o.y - p.y))));
+    const span = Math.max(...spots.map(near));
+    const out = Math.max(...[-1, 1].flatMap((k) => [f.width / 2 - Math.max(...spots.map((p) => k * p.x)), f.length / 2 - Math.max(...spots.map((p) => k * p.y))]));
+    bendW = bendL = Math.max((press * out * out) / 2, (press * span * span) / 10);
+    lift = (press * span * span) / 10;
+    shear = press * Math.max(0, Math.max(out, span / 2) - 0.15 - d);
+  } else if (spots.length === 1) {
     const p = spots[0]!;
     const outL = Math.max(f.length / 2 - p.y, f.length / 2 + p.y) - p.h / 2;
     bendL = (press * outL * outL) / 2;

@@ -2,6 +2,7 @@ import type { HouseContext } from '@/build/house';
 import { bounds, pointInRegion } from '@/geometry/polygon';
 import { cross, dist, dot, fromAngle, lerp2, nearestOnSegment, norm, rad, sub } from '@/geometry/vec';
 import type { Beam, Column, Footing, Id, Vec2 } from '@/model/types';
+import { framed } from './area';
 import { STEEL_STIFFNESS, concreteStiffness, footTop, steelSection, steelValues, twist } from './materials';
 import type { FrameBar, FrameNode } from './solve';
 
@@ -52,7 +53,8 @@ const REACH = 0.3;
 const beamEnds = (b: Beam): { d: Vec2; l: number } => ({ d: norm(sub(b.b, b.a)), l: dist(b.a, b.b) });
 
 /** Turns the columns and beams of the project into a frame of nodes and bars. */
-export function frameModel(ctx: HouseContext): FrameModel {
+export function frameModel(house: HouseContext): FrameModel {
+  const ctx = framed(house);
   const { project, levels } = ctx;
   const s = project.structure;
   const code = project.settings.codes;

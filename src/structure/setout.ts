@@ -1,14 +1,16 @@
 import { type HouseContext, houseContext } from '@/build/house';
 import { convexOverlap, orientedRect, pointInRegion } from '@/geometry/polygon';
-import { add, deg, dist, dot, mad, mul, norm, perp, rad, sub } from '@/geometry/vec';
+import { add, deg, dist, dot, fromAngle, mad, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import { newId } from '@/model/ids';
-import type { Beam, Column, Entity, Footing, Id, Project, Vec2 } from '@/model/types';
+import type { Beam, Column, Entity, Footing, Id, Project, Slab, Vec2 } from '@/model/types';
+import { framed } from './area';
 import { designFrame, driftOf, feetOf, solveHouse, type Solved } from './analyse';
 import { CODES } from './codes';
 import { type FootForce, designFooting, padSize } from './footings';
 import { type FramePlan, type PlannedColumn, planFrame } from './layout';
-import { onLine } from './lines';
+import { along, onLine } from './lines';
 import { STEEL_SECTIONS } from './materials';
+import { designSlabs } from './slabs';
 
 /*
  * Turns the plan of a frame into columns, beams and footings of the project, then makes them just large enough. Members that were
@@ -45,14 +47,14 @@ export function withoutAuto(project: Project): Project {
 
 interface Draft {
   columns: { plan: PlannedColumn; parts: Column[]; w: number; d: number }[];
-  beams: { beam: Beam; line: string }[];
+  beams: { beam: Beam; line: string; tried?: { width: number; depth: number; use: number }[] }[];
 }
 
 /** Which way is into the house from an outer wall, along the normal of its line. 0 for inner walls. */
 function inward(ctx: HouseContext, c: PlannedColumn, n: Vec2): number {
   for (let level = c.to; level >= c.from; level--) {
-    const foot = ctx.geoms[level]!.footprint;
-    const [a, b] = [1, -1].map((k) => foot.some((r) => pointInRegion(mad(c.at, n, k * 0.45), r)));
+    const floor = framed(ctx).slabs[level + 1]!;
+    const [a, b] = [1, -1].map((k) => floor.some((r) => pointInRegion(mad(c.at, n, k * 0.45), r)));
     if (a !== b) return a ? 1 : -1;
   }
   return 0;
@@ -64,14 +66,16 @@ function placed(ctx: HouseContext, c: PlannedColumn, w: number, d: number): { po
   if (!main) return { position: c.at, rotation: 0 };
   let p = c.at;
   // `d` lies across the main line, `w` along it.
-  const side = inward(ctx, c, main.n);
-  const thick = Math.max(0.1, ...main.runs.map((r) => r.thickness));
-  if (side) p = mad(p, main.n, (side * Math.max(0, d - thick)) / 2);
   const cross = c.lines.find((l) => Math.abs(dot(l.d, main.d)) < 0.2);
-  if (cross) {
-    const s = inward(ctx, c, cross.n);
-    const t = Math.max(0.1, ...cross.runs.map((r) => r.thickness));
-    if (s) p = mad(p, cross.n, (s * Math.max(0, w - t)) / 2);
+  for (const [l, size] of [[main, d], [cross, w]] as const) {
+    if (!l) continue;
+    // The wall it stands in, which may lie a little beside the shared line.
+    const s = along(l, c.at);
+    const here = l.runs.filter((r) => r.level >= c.from && r.level <= c.to && s > r.from - 0.3 && s < r.to + 0.3);
+    const wall = here.find((r) => r.kind === 'outside') ?? here[0];
+    const side = inward(ctx, c, l.n);
+    const thick = wall?.thickness ?? Math.max(0.1, ...l.runs.map((r) => r.thickness));
+    p = mad(p, l.n, (wall?.off ?? 0) + (side * Math.max(0, size - thick)) / 2);
   }
   return { position: p, rotation: Math.round(deg(Math.atan2(main.d.y, main.d.x)) * 100) / 100 };
 }
@@ -119,6 +123,26 @@ const put = (base: Project, d: Draft): Project => {
 /** Storeys that move further than the code allows. */
 const swayTooFar = (ctx: HouseContext, solved: Solved): number[] => driftOf(ctx, solved).flatMap((q, i) => (Math.max(q.x, q.y) > q.limit ? [i] : []));
 
+/** Sizes for short beams, width and depth, in the order they are tried. */
+const SHORT = [[0.3, 0.3], [0.23, 0.4], [0.3, 0.4], [0.45, 0.2], [0.45, 0.3], [0.3, 0.5], [0.45, 0.4], [0.45, 0.5], [0.45, 0.6]] as const;
+
+/**
+ * Short beams do not simply get better when they grow: the stiffer they are, the more an earthquake asks of them. So a few sizes are
+ * tried in turn, and the best one stays.
+ */
+function tryNext(b: Draft['beams'][0], use: number): boolean {
+  const e = b.beam;
+  const tried = (b.tried ??= []);
+  if (tried.length > SHORT.length) return false;
+  tried.push({ width: e.width, depth: e.depth, use });
+  const next = SHORT[tried.length - 1];
+  const best = tried.reduce((p, q) => (q.use < p.use ? q : p));
+  const [width, depth] = next ?? [best.width, best.depth];
+  if (width === e.width && depth === e.depth) return Boolean(next);
+  [e.width, e.depth] = [width, depth];
+  return true;
+}
+
 /** Makes columns and beams larger until they hold. Returns whether anything changed. */
 function grow(ctx: HouseContext, d: Draft): boolean {
   const solved = solveHouse(ctx);
@@ -127,7 +151,8 @@ function grow(ctx: HouseContext, d: Draft): boolean {
   const code = ctx.project.settings.codes;
   let more = false;
   const beamOf = new Map(found.beams.map((b) => [b.id, b]));
-  for (const b of d.beams) {
+  const linksColumns = new Set(solved.model.members.filter((m) => m.kind === 'beam' && m.onColumn[0] && m.onColumn[m.onColumn.length - 1] && m.onColumn.length === 2).map((m) => m.id));
+  for (const b of [...d.beams]) {
     const r = beamOf.get(b.beam.id);
     if (!r || r.use <= 1.0005) continue;
     const e = b.beam;
@@ -138,6 +163,16 @@ function grow(ctx: HouseContext, d: Draft): boolean {
       continue;
     }
     const big = r.use > 1.35 ? 0.1 : 0.05;
+    if (r.clear < 2.2) {
+      const next = tryNext(b, r.use);
+      if (next) more = true;
+      else if (linksColumns.has(b.beam.id)) {
+        // Better no beam at all than one that breaks first: the slab holds two columns this close together.
+        d.beams.splice(d.beams.indexOf(b), 1);
+        more = true;
+      }
+      continue;
+    }
     if (e.depth < 0.6 || (e.depth < 0.75 && e.width >= 0.3)) e.depth = step(Math.min(0.75, e.depth + big), 0.05);
     else if (e.width < 0.45) e.width = e.width < 0.3 ? 0.3 : step(e.width + 0.05, 0.05);
     else if (e.depth < 1) e.depth = step(e.depth + big, 0.05);
@@ -149,7 +184,7 @@ function grow(ctx: HouseContext, d: Draft): boolean {
   for (const b of d.beams) if (b.beam.shape === 'rect') lines.set(b.line, Math.max(lines.get(b.line) ?? 0, b.beam.depth));
   for (const b of d.beams) {
     const most = lines.get(b.line);
-    if (most !== undefined && b.beam.shape === 'rect' && b.beam.depth < most - 0.101) {
+    if (most !== undefined && b.beam.shape === 'rect' && b.beam.depth < most - 0.101 && dist(b.beam.a, b.beam.b) > 2) {
       b.beam.depth = step(most - 0.1, 0.05);
       more = true;
     }
@@ -192,61 +227,149 @@ function grow(ctx: HouseContext, d: Draft): boolean {
   return more;
 }
 
-/** Footings under all columns: one pad each, shared ones where pads would touch. */
+/** Slabs that sag or bend too much get thicker, up to 20 cm. Null when all are fine. */
+function thicken(ctx: HouseContext): { levels: Project['levels']; slabs: Record<Id, Slab> } | null {
+  const solved = solveHouse(ctx);
+  const s = ctx.project.structure;
+  const found = designSlabs(ctx, solved.model, solved.loads, CODES[ctx.project.settings.codes], s.concrete, s.steel);
+  const levels = ctx.project.levels.map((l) => ({ ...l }));
+  const slabs: Record<Id, Slab> = {};
+  let more = false;
+  for (const d of found) {
+    if (d.use <= 1.0005 || d.thickness >= 0.2) continue;
+    const t = Math.min(0.2, step(d.thickness * Math.min(1.25, d.use), 0.01));
+    if (d.slabId) {
+      const e = ctx.project.entities[d.slabId] as Slab;
+      if (t > (slabs[e.id]?.thickness ?? e.thickness)) slabs[e.id] = { ...e, thickness: t };
+    } else {
+      const id = ctx.levels[Math.min(d.floor, ctx.levels.length - 1)]!.id;
+      const l = levels.find((q) => q.id === id)!;
+      l.slab = Math.max(l.slab, t);
+    }
+    more = true;
+  }
+  return more ? { levels, slabs } : null;
+}
+
+const footUse = (ctx: HouseContext, feet: Record<Id, FootForce[]>, f: Footing): number => {
+  const s = ctx.project.structure;
+  return designFooting(CODES[ctx.project.settings.codes], s.concrete, s.steel, s.soil, f, (f.columns ?? []).map((id) => ({ entity: ctx.project.entities[id] as Column, forces: feet[id]! }))).use;
+};
+
+interface Pad {
+  columns: Column[];
+  at: Vec2;
+  /** Along its own x and y axis, m. */
+  size: [number, number];
+  /** Degrees. */
+  rotation: number;
+  /** Axis along which it was cut short to clear a neighbour. */
+  cut?: 0 | 1;
+}
+
+/** Longest side of a pad compared to its short side. */
+const SLIM = 2.2;
+
+/** Footings under all columns: one pad each, narrower ones where pads would touch, and shared ones where that is not enough. */
 export function setFootings(ctx: HouseContext, feet: Record<Id, FootForce[]>, taken: ReadonlySet<Id> = new Set()): Footing[] {
   const { project } = ctx;
   const s = project.structure;
   const code = CODES[project.settings.codes];
-  interface Pad { columns: Column[]; at: Vec2; w: number; l: number; rotation: number }
-  let pads: Pad[] = Object.keys(feet).filter((id) => !taken.has(id)).map((id) => {
-    const c = project.entities[id] as Column;
-    // A little to spare, since the feet settle by a few centimetres when the pads are known.
-    const size = padSize(feet[id]!, s.soil * 0.92, code.groundBonus, c.width, c.depth);
-    return { columns: [c], at: c.position, w: size, l: size, rotation: c.rotation };
+  // A little to spare, since the feet settle by a few centimetres when the pads are known.
+  const soil = s.soil * 0.92;
+  const shapeOf = (n: number, line: boolean): Footing['shape'] => (n === 1 ? 'pad' : line ? 'strip' : 'raft');
+  const straight = (columns: readonly Column[]): boolean => {
+    const [a, b] = furthest(columns);
+    const n = perp(norm(sub(b.position, a.position)));
+    return columns.every((c) => Math.abs(dot(sub(c.position, a.position), n)) < 0.6);
+  };
+  const entity = (p: Pad, depth: number): Footing => ({
+    id: newId('f'), kind: 'footing', levelId: ctx.levels[0]!.id, shape: shapeOf(p.columns.length, p.columns.length < 2 || straight(p.columns)), position: p.at, width: p.size[0], length: p.size[1], depth,
+    founding: s.foundingDepth, rotation: Math.round(p.rotation * 100) / 100, columns: p.columns.map((c) => c.id), auto: true,
   });
-  const ring = (p: Pad): Vec2[] => orientedRect(p.at, p.w + 0.1, p.l + 0.1, rad(p.rotation));
-  for (let i = 0; i < pads.length; i++) {
-    for (let j = i + 1; j < pads.length; j++) {
-      if (!convexOverlap(ring(pads[i]!), ring(pads[j]!))) continue;
-      pads.push(join([...pads[i]!.columns, ...pads[j]!.columns]));
-      pads = pads.filter((_p, k) => k !== i && k !== j);
-      i = -1;
-      break;
+  const design = (f: Footing, columns: readonly Column[]) => designFooting(code, s.concrete, s.steel, soil, f, columns.map((c) => ({ entity: c, forces: feet[c.id]! })));
+  const holds = (p: Pad): boolean => design(entity(p, 0.5), p.columns).checks[0]!.use <= 1;
+
+  const pads: Pad[] = Object.keys(feet).filter((id) => !taken.has(id)).map((id) => {
+    const c = project.entities[id] as Column;
+    const size = padSize(feet[id]!, soil, code.groundBonus, c.width, c.depth);
+    return { columns: [c], at: c.position, size: [size, size], rotation: c.rotation };
+  });
+  const half = (p: Pad, axis: 0 | 1): number => {
+    const c = p.columns[0]!;
+    return Math.max(0.35, (axis ? c.depth : c.width) / 2 + 0.15);
+  };
+  /** Cuts a pad short along the axis that points at a neighbour and makes it longer the other way. */
+  const cut = (p: Pad, towards: Vec2, reach: number): Pad | null => {
+    const u = fromAngle(rad(p.rotation));
+    const axis: 0 | 1 = Math.abs(dot(towards, u)) >= Math.abs(dot(towards, perp(u))) ? 0 : 1;
+    if (p.columns.length > 1 || (p.cut !== undefined && p.cut !== axis) || reach < half(p, axis)) return null;
+    const short = Math.floor((reach * 2) / 0.05 + 1e-6) * 0.05;
+    const out: Pad = { ...p, size: [...p.size], cut: axis };
+    out.size[axis] = Math.round(short * 100) / 100;
+    for (let l = p.size[axis ? 0 : 1]; l <= short * SLIM; l += 0.05) {
+      out.size[axis ? 0 : 1] = Math.round(l * 100) / 100;
+      if (holds(out)) return out;
     }
-  }
-  function join(columns: Column[]): Pad {
+    return null;
+  };
+  const join = (columns: Column[]): Pad => {
     const total = columns.reduce((t, c) => t + feet[c.id]![0]!.load, 0);
-    const mid = columns.reduce((m, c) => mad(m, c.position, feet[c.id]![0]!.load / total), { x: 0, y: 0 });
-    // Runs along the two columns that are furthest apart.
-    let far: [Column, Column] = [columns[0]!, columns[1]!];
-    for (const a of columns) for (const b of columns) if (dist(a.position, b.position) > dist(far[0].position, far[1].position)) far = [a, b];
-    const u = norm(sub(far[1].position, far[0].position));
+    const middle = columns.reduce((m, c) => mad(m, c.position, feet[c.id]![0]!.load / total), { x: 0, y: 0 });
+    // Runs along the two columns that are furthest apart, and lies centred under the weight, so that it presses evenly.
+    const [a, b] = furthest(columns);
+    const u = norm(sub(b.position, a.position));
     const n = perp(u);
-    const xs = columns.map((c) => dot(sub(c.position, mid), u));
-    const ys = columns.map((c) => dot(sub(c.position, mid), n));
-    // Centred under the weight, so that it presses evenly.
-    const l = 2 * Math.max(...xs.map(Math.abs)) + 1;
-    const least = 2 * Math.max(...ys.map(Math.abs)) + 0.7;
-    let w = Math.max(0.9, least);
-    for (; w < 8; w += 0.05) {
-      const f: Footing = { id: 'x', kind: 'footing', levelId: '', shape: 'strip', position: mid, width: w, length: l, depth: 0.5, founding: 1.5, rotation: deg(Math.atan2(n.y, n.x)) };
-      if (designFooting(code, s.concrete, s.steel, s.soil * 0.92, f, columns.map((c) => ({ entity: c, forces: feet[c.id]! }))).checks[0]!.use <= 1) break;
+    const far = (d: Vec2): number => Math.max(...columns.map((c) => Math.abs(dot(sub(c.position, middle), d)) + Math.max(c.width, c.depth) / 2));
+    // Its own x axis is its width, across the row of columns.
+    const p: Pad = { columns, at: middle, size: [Math.max(0.9, step(2 * far(n) + 0.3, 0.05)), step(2 * far(u) + 0.6, 0.05)], rotation: deg(Math.atan2(u.y, u.x)) - 90 };
+    for (let k = 0; k < 160 && !holds(p); k++) p.size[p.size[0] < p.size[1] ? 0 : 1] = step(p.size[p.size[0] < p.size[1] ? 0 : 1] + 0.05, 0.05);
+    return p;
+  };
+  const ring = (p: Pad): Vec2[] => orientedRect(p.at, p.size[0] + 0.1, p.size[1] + 0.1, rad(p.rotation));
+  /** How far a pad reaches from its middle in a direction. */
+  const extent = (p: Pad, d: Vec2): number => {
+    const u = fromAngle(rad(p.rotation));
+    return (Math.abs(dot(d, u)) * p.size[0] + Math.abs(dot(d, perp(u))) * p.size[1]) / 2;
+  };
+  for (let round = 0; round < 300; round++) {
+    let hit: [number, number] | null = null;
+    for (let i = 0; i < pads.length && !hit; i++) for (let j = i + 1; j < pads.length && !hit; j++) if (convexOverlap(ring(pads[i]!), ring(pads[j]!))) hit = [i, j];
+    if (!hit) break;
+    const [p, q] = [pads[hit[0]]!, pads[hit[1]]!];
+    const v = sub(q.at, p.at);
+    // Between two pads the gap is shared by their size. A shared footing stays, and the pad next to it gives way.
+    const way = (x: Pad): Vec2 => {
+      const u = fromAngle(rad(x.rotation));
+      return Math.abs(dot(v, u)) >= Math.abs(dot(v, perp(u))) ? u : perp(u);
+    };
+    const single = p.columns.length === 1 ? p : q;
+    const d = way(single);
+    const room = Math.abs(dot(v, d)) - 0.12;
+    const [ep, eq] = [extent(p, d), extent(q, d)];
+    const both = p.columns.length === 1 && q.columns.length === 1;
+    const np = both ? cut(p, d, (room * ep) / (ep + eq)) : p.columns.length === 1 ? cut(p, d, room - eq) : p;
+    const nq = both ? cut(q, d, (room * eq) / (ep + eq)) : q.columns.length === 1 ? cut(q, d, room - ep) : q;
+    if (np && nq && (np !== p || nq !== q)) {
+      pads[hit[0]] = np;
+      pads[hit[1]] = nq;
+    } else {
+      pads.splice(hit[1], 1);
+      pads.splice(hit[0], 1);
+      pads.push(join([...p.columns, ...q.columns]));
     }
-    // Width runs across, length along: the footing's own x axis is its width.
-    return { columns, at: mid, w: step(w, 0.05), l: step(l, 0.05), rotation: deg(Math.atan2(u.y, u.x)) - 90 };
   }
   return pads.map((p) => {
-    const f: Footing = {
-      id: newId('f'), kind: 'footing', levelId: ctx.levels[0]!.id, shape: p.columns.length === 1 ? 'pad' : p.columns.length > 3 ? 'raft' : 'strip', position: p.at, width: p.w, length: p.l, depth: 0.3,
-      founding: s.foundingDepth, rotation: Math.round(p.rotation * 100) / 100, columns: p.columns.map((c) => c.id), auto: true,
-    };
-    const on = p.columns.map((c) => ({ entity: c, forces: feet[c.id]! }));
-    for (; f.depth < 1.2; f.depth = Math.round((f.depth + 0.05) * 100) / 100) {
-      const d = designFooting(code, s.concrete, s.steel, s.soil, f, on);
-      if (d.checks.slice(1).every((c) => c.use <= 1)) break;
-    }
+    const f = entity(p, 0.3);
+    for (; f.depth < 1.2; f.depth = Math.round((f.depth + 0.05) * 100) / 100) if (design(f, p.columns).checks.slice(1).every((c) => c.use <= 1)) break;
     return f;
   });
+}
+
+function furthest(columns: readonly Column[]): [Column, Column] {
+  let far: [Column, Column] = [columns[0]!, columns[columns.length - 1]!];
+  for (const a of columns) for (const b of columns) if (dist(a.position, b.position) > dist(far[0].position, far[1].position)) far = [a, b];
+  return far;
 }
 
 export interface SetOut {
@@ -254,12 +377,15 @@ export interface SetOut {
   entities: Entity[];
   /** Ids of the ones they replace. */
   remove: Id[];
+  /** Slabs that had to become thicker: of whole floors by level, and of balconies and canopies. */
+  floors: { id: Id; slab: number }[];
+  slabs: { id: Id; thickness: number }[];
   mark: string;
 }
 
 /** Sets out and sizes the whole structure. */
 export function setOut(project: Project): SetOut {
-  const base = withoutAuto(project);
+  let base = withoutAuto(project);
   const remove = Object.keys(project.entities).filter((id) => !base.entities[id]);
   const mark = houseMark(project);
   const ctx = houseContext(base);
@@ -277,17 +403,34 @@ export function setOut(project: Project): SetOut {
   });
   const draft = draftFrame(ctx, plan);
   let next = put(base, draft);
-  for (let round = 0; round < 9; round++) {
-    const now = houseContext(next);
-    if (!grow(now, draft)) break;
+  for (let round = 0; round < 3; round++) {
+    const thicker = thicken(houseContext(next));
+    if (!thicker) break;
+    base = { ...base, levels: thicker.levels, entities: { ...base.entities, ...thicker.slabs } };
     next = put(base, draft);
   }
-  const done = houseContext(next);
-  const solved = solveHouse(done);
-  const feet = solved.results.length ? feetOf(done, solved) : {};
+  // How deep the footings lie changes the length of the lowest columns, and with it a little of everything.
   const taken = new Set(ctx.byKind.footing.flatMap((f) => f.columns ?? []));
-  const footings = setFootings(done, feet, taken);
-  return { entities: [...draft.columns.flatMap((c) => c.parts), ...draft.beams.map((b) => b.beam), ...footings], remove, mark };
+  let footings: Footing[] = [];
+  const whole = (): HouseContext => houseContext({ ...next, entities: { ...next.entities, ...Object.fromEntries(footings.map((f) => [f.id, f])) } });
+  for (let pass = 0; pass < 4; pass++) {
+    let grown = false;
+    for (let round = 0; round < (pass ? 5 : 18) && grow(whole(), draft); round++) {
+      next = put(base, draft);
+      grown = true;
+    }
+    const now = whole();
+    const solved = solveHouse(now);
+    if (!solved.results.length) break;
+    const feet = feetOf(now, solved);
+    if (footings.length && !grown && footings.every((f) => footUse(now, feet, f) <= 1)) break;
+    footings = setFootings(now, feet, taken);
+  }
+  return {
+    entities: [...draft.columns.flatMap((c) => c.parts), ...draft.beams.map((b) => b.beam), ...footings], remove, mark,
+    floors: base.levels.filter((l) => l.slab !== project.levels.find((o) => o.id === l.id)?.slab).map((l) => ({ id: l.id, slab: l.slab })),
+    slabs: Object.values(base.entities).flatMap((e) => (e.kind === 'slab' && e !== project.entities[e.id] ? [{ id: e.id, thickness: e.thickness }] : [])),
+  };
 }
 
 function between(p: Vec2, a: Vec2, b: Vec2): boolean {
@@ -300,5 +443,13 @@ function between(p: Vec2, a: Vec2, b: Vec2): boolean {
 export function applySetOut(p: Project, s: SetOut): void {
   for (const id of s.remove) delete p.entities[id];
   for (const e of s.entities) p.entities[e.id] = e;
+  for (const f of s.floors) {
+    const l = p.levels.find((q) => q.id === f.id);
+    if (l) l.slab = f.slab;
+  }
+  for (const t of s.slabs) {
+    const e = p.entities[t.id];
+    if (e?.kind === 'slab') e.thickness = t.thickness;
+  }
   p.structure.setOutFor = s.mark;
 }

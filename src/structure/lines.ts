@@ -1,7 +1,7 @@
-import type { HouseContext } from '@/build/house';
 import { type Region, pointInRegion } from '@/geometry/polygon';
-import { cross, dot, mul, norm, perp, sub } from '@/geometry/vec';
+import { cross, dist, dot, mul, norm, perp, sub } from '@/geometry/vec';
 import type { Id, Vec2, Wall } from '@/model/types';
+import type { FrameContext } from './area';
 
 /** A stretch of wall seen from the line it stands on. */
 export interface Run {
@@ -9,9 +9,12 @@ export interface Run {
   level: number;
   from: number;
   to: number;
+  /** Empty for the open edge of a terrace. */
   wallId: Id;
-  kind: 'outside' | 'bearing' | 'partition' | 'glass';
+  kind: 'outside' | 'bearing' | 'edge' | 'partition' | 'glass';
   thickness: number;
+  /** How far the middle of the wall lies to the left of the line, m. */
+  off: number;
 }
 
 /** All walls of the house that stand on, or nearly on, one straight line in plan. */
@@ -47,31 +50,32 @@ export function forward(a: Vec2, b: Vec2): Vec2 {
 }
 
 /** Sorts the walls of all floors onto shared lines, so that beams and columns of different floors stand above each other. */
-export function wallLines(ctx: HouseContext): Line[] {
-  const all: { w: Wall; level: number; kind: Run['kind']; length: number }[] = [];
+export function wallLines(ctx: FrameContext): Line[] {
+  const all: { a: Vec2; b: Vec2; id: Id; thickness: number; level: number; kind: Run['kind']; length: number }[] = [];
   for (const [level, g] of ctx.geoms.entries()) {
     for (const { wall: w, length } of g.walls.values()) {
       const kind = kindOf(w);
       // Low walls and very short stubs carry nothing and need no beam.
       if (!kind || length < 0.3 || w.hidden || (w.height !== undefined && w.height < g.clearHeight - 0.4)) continue;
-      all.push({ w, level, kind, length });
+      all.push({ a: w.a, b: w.b, id: w.id, thickness: w.thickness, level, kind, length });
     }
   }
-  const rank = { outside: 0, bearing: 1, glass: 2, partition: 3 };
+  for (const e of ctx.edges) all.push({ a: e.a, b: e.b, id: '', thickness: 0.23, level: e.level, kind: 'edge', length: dist(e.a, e.b) });
+  const rank = { outside: 0, bearing: 1, edge: 2, glass: 3, partition: 4 };
   all.sort((a, b) => rank[a.kind] - rank[b.kind] || b.length - a.length);
   const lines: Line[] = [];
-  for (const { w, level, kind } of all) {
-    const d = forward(w.a, w.b);
-    const m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+  for (const { a, b, id, thickness, level, kind } of all) {
+    const d = forward(a, b);
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     let line = lines.find((l) => Math.abs(cross(l.d, d)) < 0.012 && Math.abs(offLine(l, m)) < NEAR);
     if (!line) {
       const n = perp(d);
       line = { d, n, c: dot(m, n), runs: [] };
       lines.push(line);
     }
-    const s = along(line, w.a);
-    const e = along(line, w.b);
-    line.runs.push({ level, from: Math.min(s, e), to: Math.max(s, e), wallId: w.id, kind, thickness: w.thickness });
+    const s = along(line, a);
+    const e = along(line, b);
+    line.runs.push({ level, from: Math.min(s, e), to: Math.max(s, e), wallId: id, kind, thickness, off: offLine(line, m) });
   }
   return lines;
 }

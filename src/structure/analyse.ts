@@ -1,4 +1,5 @@
 import type { HouseContext } from '@/build/house';
+import { framed } from './area';
 import { bounds } from '@/geometry/polygon';
 import type { Beam, Column, Footing, Id } from '@/model/types';
 import { type BeamDesign, beamSteel, designBeam, envelope } from './beams';
@@ -177,7 +178,8 @@ export function driftOf(ctx: HouseContext, { model, results }: Solved): Drift[] 
 }
 
 /** Works out the whole structure of a house. */
-export function analyse(ctx: HouseContext): StructureResult {
+export function analyse(house: HouseContext): StructureResult {
+  const ctx = framed(house);
   const { project } = ctx;
   const s = project.structure;
   const code = CODES[project.settings.codes];
