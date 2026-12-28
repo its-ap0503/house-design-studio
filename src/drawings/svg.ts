@@ -2,6 +2,7 @@ import type { Vec2 } from '@/model/types';
 import { LOOKS, type Look } from './canvas';
 import type { Drawn } from './plan';
 import { base64, png } from './png';
+import type { Sheet } from './sheets';
 import type { Fill, HatchKind, Pen, Prim, Tone } from './prims';
 
 export interface SvgOptions {
@@ -42,13 +43,14 @@ export function hatchLines(kind: HatchKind): { size: number; lines: number[][] }
   }
 }
 
-/** Writes a drawing as an SVG picture with real paper sizes. */
-export function toSvg(parts: readonly Pick<Drawn, 'prims'>[], o: SvgOptions): string {
-  const look = o.look ?? LOOKS.colour;
-  const { box, mm } = o;
-  const w = (box.maxX - box.minX) / mm;
-  const h = (box.maxY - box.minY) / mm;
-  const at = (p: Vec2): string => `${n((p.x - box.minX) / mm)} ${n((box.maxY - p.y) / mm)}`;
+interface Pencil {
+  draw: (p: Prim, at: (p: Vec2) => string, mm: number) => void;
+  /** The finished file. */
+  file: (w: number, h: number, o: { clear?: boolean; font?: string }) => string;
+}
+
+/** Collects primitives as SVG elements in paper millimetres. */
+function pencil(look: Look): Pencil {
   const colour = (c: string | undefined): string => (c === undefined ? look.ink : c in look ? (look[c as Tone] as string) : c);
   const defs = new Map<string, string>();
   const body: string[] = [];
@@ -65,7 +67,7 @@ export function toSvg(parts: readonly Pick<Drawn, 'prims'>[], o: SvgOptions): st
       body.push(`<path d="${d}" fill="url(#${id})" fill-rule="evenodd"/>`);
     }
   };
-  const draw = (p: Prim): void => {
+  const draw = (p: Prim, at: (p: Vec2) => string, mm: number): void => {
     if (p.k === 'text') {
       const size = p.size / 0.7;
       const y = p.base === 'middle' ? size * 0.35 : p.base === 'top' ? size * 0.7 : 0;
@@ -76,7 +78,8 @@ export function toSvg(parts: readonly Pick<Drawn, 'prims'>[], o: SvgOptions): st
       return;
     }
     if (p.k === 'image') {
-      body.push(`<image x="${n((p.box.minX - box.minX) / mm)}" y="${n((box.maxY - p.box.maxY) / mm)}" width="${n((p.box.maxX - p.box.minX) / mm)}" height="${n((p.box.maxY - p.box.minY) / mm)}" preserveAspectRatio="none" href="data:image/png;base64,${base64(png(p.w, p.h, p.data))}"/>`);
+      const [x0, y0] = at({ x: p.box.minX, y: p.box.maxY }).split(' ');
+      body.push(`<image x="${x0}" y="${y0}" width="${n((p.box.maxX - p.box.minX) / mm)}" height="${n((p.box.maxY - p.box.minY) / mm)}" preserveAspectRatio="none" href="data:image/png;base64,${base64(png(p.w, p.h, p.data))}"/>`);
       return;
     }
     let d: string;
@@ -95,7 +98,28 @@ export function toSvg(parts: readonly Pick<Drawn, 'prims'>[], o: SvgOptions): st
     if (fill) area(d, fill);
     if (p.pen) body.push(`<path d="${d}" fill="none"${stroke(p.pen)}/>`);
   };
-  for (const part of parts) for (const p of part.prims) draw(p);
-  const font = o.font ? `<style>@font-face{font-family:"Plex Condensed";src:url(${o.font})}</style>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(w)}mm" height="${n(h)}mm" viewBox="0 0 ${n(w)} ${n(h)}" font-family="'Plex Condensed','IBM Plex Sans Condensed','Arial Narrow',sans-serif" stroke-linejoin="round">${font}${defs.size ? `<defs>${[...defs.values()].join('')}</defs>` : ''}${o.clear ? '' : `<rect width="100%" height="100%" fill="${look.paper}"/>`}${body.join('')}</svg>`;
+  const file: Pencil['file'] = (w, h, o) => {
+    const font = o.font ? `<style>@font-face{font-family:"Plex Condensed";src:url(${o.font})}</style>` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(w)}mm" height="${n(h)}mm" viewBox="0 0 ${n(w)} ${n(h)}" font-family="'Plex Condensed','IBM Plex Sans Condensed','Arial Narrow',sans-serif" stroke-linejoin="round">${font}${defs.size ? `<defs>${[...defs.values()].join('')}</defs>` : ''}${o.clear ? '' : `<rect width="100%" height="100%" fill="${look.paper}"/>`}${body.join('')}</svg>`;
+  };
+  return { draw, file };
+}
+
+/** Writes a drawing as an SVG picture with real paper sizes. */
+export function toSvg(parts: readonly Pick<Drawn, 'prims'>[], o: SvgOptions): string {
+  const { box, mm } = o;
+  const pen = pencil(o.look ?? LOOKS.colour);
+  const at = (p: Vec2): string => `${n((p.x - box.minX) / mm)} ${n((box.maxY - p.y) / mm)}`;
+  for (const part of parts) for (const p of part.prims) pen.draw(p, at, mm);
+  return pen.file((box.maxX - box.minX) / mm, (box.maxY - box.minY) / mm, o);
+}
+
+/** Writes a whole sheet at its real size. */
+export function sheetSvg(sheet: Sheet, look: Look, font?: string): string {
+  const pen = pencil(look);
+  for (const part of sheet.parts) {
+    const at = (p: Vec2): string => `${n(part.at.x + p.x / part.mm)} ${n(sheet.h - part.at.y - p.y / part.mm)}`;
+    for (const p of part.prims) pen.draw(p, at, part.mm);
+  }
+  return pen.file(sheet.w, sheet.h, { font });
 }

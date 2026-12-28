@@ -4,6 +4,7 @@
  *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> elevation <front|rear|left|right|all> [scale] [colour]
  *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> section <a|b|all> [scale] [colour]
  *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> walls <room type> [scale] [colour]
+ *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> sheets [A3] [ink|colour|blueprint] [first letters of the sheet id]
  * `node scripts/look/shot.mjs out.png 1600 file.svg …` turns the result into a PNG.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ import { drawElevation, elevationViews } from '@/drawings/elevation';
 import { openingMarks } from '@/drawings/marks';
 import { drawPlan, planBox } from '@/drawings/plan';
 import { drawSection, drawWall, sectionViews, wallViews } from '@/drawings/section';
-import { toSvg } from '@/drawings/svg';
+import { drawSheet, sheetSet } from '@/drawings/sheets';
+import { sheetSvg, toSvg } from '@/drawings/svg';
 import { levelGeom } from '@/geometry/level';
 
 const [id = 'd010', what = 'plan', ...rest] = process.argv.slice(2);
@@ -49,6 +51,18 @@ if (what === 'plan') {
     const d = drawElevation(built, v, { units: 'metric', mm, colour, shadows: false, patterns: true, heights: true, finishes: true, plants: colour, boundary: false, marks: openingMarks(built.ctx) });
     console.log(v.name, v.compass, Math.round(performance.now() - start), 'ms', d.prims.length, d.finishes.map((f) => `${f.number} ${f.name}`).join('; '));
     save(`${id}-elevation-${v.id}`, toSvg([d], { box: { minX: d.box.minX - 0.5, maxX: d.box.maxX + 0.5, minY: d.box.minY - 0.3, maxY: d.box.maxY + 0.3 }, mm, look: LOOKS[colour ? 'colour' : 'ink'] }));
+  }
+} else if (what === 'sheets') {
+  // Every sheet, or only those whose id starts with the given word.
+  const [size = 'A3', style = 'ink', only = ''] = rest;
+  project.sheets = { ...project.sheets, size: size as 'A3', style: style as 'ink' };
+  const set = sheetSet(new HouseBuilder(buildItem, buildSite).build(project));
+  for (const s of set.list) {
+    if (!s.id.startsWith(only)) continue;
+    const start = performance.now();
+    const sheet = drawSheet(set, s.id);
+    console.log(s.number, s.title, sheet.scale, Math.round(performance.now() - start), 'ms');
+    save(`${id}-${s.number}`, sheetSvg(sheet, LOOKS[style as 'ink']));
   }
 } else if (what === 'section') {
   const built = new HouseBuilder(buildItem, buildSite).build(project);

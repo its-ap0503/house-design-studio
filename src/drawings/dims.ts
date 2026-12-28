@@ -17,7 +17,7 @@ export function readable(angle: number): number {
 }
 
 /** One dimension with its two extension lines and slanted ticks. `mm` is the size of a paper millimetre in model metres. */
-export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, mm: number, opts: { pen?: Pen; text?: string; size?: number; feet?: boolean } = {}): Prim[] {
+export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, mm: number, opts: { pen?: Pen; text?: string; size?: number; feet?: boolean; /** Longest extension line, paper mm. */ foot?: number } = {}): Prim[] {
   const pen = opts.pen ?? PEN;
   const length = dist(a, b);
   if (length < 1e-4) return [];
@@ -29,7 +29,8 @@ export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, m
   const size = opts.size ?? 1.8;
   const prims: Prim[] = [{ k: 'line', a: mad(p, d, -1.2 * mm), b: mad(q, d, 1.2 * mm), pen }];
   if (Math.abs(offset) > 1.5 * mm && opts.feet !== false) {
-    prims.push({ k: 'line', a: mad(a, n, out * mm), b: mad(p, n, out * 1.2 * mm), pen }, { k: 'line', a: mad(b, n, out * mm), b: mad(q, n, out * 1.2 * mm), pen });
+    const from = Math.max(mm, Math.abs(offset) - (opts.foot ?? Infinity) * mm) * out;
+    prims.push({ k: 'line', a: mad(a, n, from), b: mad(p, n, out * 1.2 * mm), pen }, { k: 'line', a: mad(b, n, from), b: mad(q, n, out * 1.2 * mm), pen });
   }
   const tick = { x: (d.x + n.x) * 0.8 * mm, y: (d.y + n.y) * 0.8 * mm };
   for (const e of [p, q]) prims.push({ k: 'line', a: sub(e, tick), b: { x: e.x + tick.x, y: e.y + tick.y }, pen: { ...pen, weight: 0.3, color: 'ink' } });
@@ -59,8 +60,8 @@ const tidy = (list: number[], tol: number): number[] => {
 };
 
 /** Dimension chains round the house: door and window positions, wall positions, and the whole length. */
-export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts: { sides?: Side[]; tiers?: ('openings' | 'walls' | 'overall')[]; clear?: Box2; text?: number } = {}): Prim[] {
-  const { text = 1 } = opts;
+export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts: { sides?: Side[]; tiers?: ('openings' | 'walls' | 'overall')[]; clear?: Box2; text?: number; /** Distance of the first chain, paper mm. */ gap?: number } = {}): Prim[] {
+  const { text = 1, gap = 6 } = opts;
   const pts = g.footprint.flatMap((r) => r.outer);
   if (!pts.length) return [];
   const b = bounds(pts);
@@ -88,10 +89,10 @@ export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts
     });
     const chain = (list: number[], tier: number): void => {
       const s = tidy(list, 0.04);
-      const off = depth + (6 + tier * 7) * mm * text;
+      const off = depth + (gap + tier * 7) * mm * text;
       const at = (u: number): Vec2 => (along.x ? { x: u, y: edge } : { x: edge, y: u });
       const sign = dot(perp(along), away) > 0 ? 1 : -1;
-      for (let i = 1; i < s.length; i++) out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2 }));
+      for (let i = 1; i < s.length; i++) out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2, foot: opts.clear ? 4 * text : undefined }));
     };
     let tier = 0;
     if (tiers.includes('openings')) {

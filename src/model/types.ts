@@ -505,6 +505,16 @@ export interface SheetSettings {
   /** Sheet ids switched off by the user. */
   excluded: string[];
   revision: string;
+  /** Scales fixed by the user, by sheet id: 100 means 1:100. Others are chosen to fit. */
+  scales?: Record<string, number>;
+  /** Furniture on sections and room walls. */
+  furniture?: boolean;
+  /** Trees and shrubs on elevations. */
+  plants?: boolean;
+  /** Dark cut walls instead of hatched ones. */
+  solid?: boolean;
+  /** Own notes, printed on every sheet. */
+  notes?: string;
 }
 
 export interface DesignInfo {
