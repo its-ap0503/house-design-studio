@@ -1,8 +1,14 @@
-import { existsSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 // On Linux the Windows build of the denoiser is kept beside the one for Linux (`node scripts/tools.mjs --installer`).
 const denoiser = ['vendor/oidn-windows', 'vendor/oidn'].find((d) => existsSync(`${d}/bin/oidnDenoise.exe`));
 if (!denoiser) throw new Error('The denoiser for Windows is missing. Run: node scripts/tools.mjs --installer');
+
+// The denoiser needs three files of Microsoft's C++ runtime, which a new PC may not have. Visual Studio keeps the ones
+// that may be passed on in a folder of their own. Without it the app uses its own filter on such PCs.
+const runtime = process.platform === 'win32' ? globSync('C:/Program Files*/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT/vcruntime140_1.dll').sort().at(-1) : undefined;
+console.log(runtime ? `C++ runtime from ${dirname(runtime)}` : 'No C++ runtime to pack, so the denoiser needs the one of the PC');
 
 /** @type {import('electron-builder').Configuration} */
 export default {
@@ -15,6 +21,7 @@ export default {
   extraResources: [
     { from: `${denoiser}/bin`, to: 'oidn/bin', filter: ['*.dll', 'oidnDenoise.exe'] },
     { from: `${denoiser}/doc`, to: 'oidn/doc', filter: ['LICENSE.txt', 'third-party*.txt'] },
+    ...(runtime ? [{ from: dirname(runtime), to: 'oidn/bin', filter: ['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'] }] : []),
   ],
   asar: true,
   npmRebuild: false,

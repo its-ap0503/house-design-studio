@@ -9,7 +9,7 @@ import { Settings } from './Settings';
 import { Strip } from './Strip';
 import { Timeline } from './Timeline';
 import { Viewport, toDesign } from './Viewport';
-import { Views } from './Views';
+import { Views } from './ViewList';
 
 /** The picture studio: views on the left, the set in the middle, light, lens and size on the right, finished pictures below. */
 export function Render() {

@@ -33,7 +33,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Tracing: a PDF (page chosen by its picture, first guess 1:100) or a scan under the plan, true to size after two clicks. The whole house saved as a GLB model for Blender, SketchUp
   and others, with furniture, floors as groups and surfaces as textures (checked with the Khronos validator: no errors).
 - Files: designs that have a file are saved to it every few minutes (Settings), all others are kept as a recovery copy; recent files on the start page and in the menu.
-- First visit: six cards point at the parts of the drawing board. Guide (F1) with eleven topics and a search, in `src/ui/guide.ts`. App and file icons (`npm run icons`), licences of all
+- First visit: six cards point at the parts of the drawing board. Guide (F1) with eleven topics and a search, in `src/ui/topics.ts`. App and file icons (`npm run icons`), licences of all
   open source parts (`npm run licences`, shown under About).
 - Installer and portable version (`npm run dist`, `electron-builder.mjs`): for one person, no administrator needed, opens `.house` files, denoiser included, not signed. The app cannot look up
   any name on the internet. `tests/e2e/app.mjs` uses the real app from start to end.

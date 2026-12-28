@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { Search } from 'lucide-react';
 import { closeDialog, openDialog, setPrefs } from '@/store/store';
 import { goTo } from './commands';
-import { GUIDE } from './guide';
+import { GUIDE } from './topics';
 import { Button, Dialog } from './kit';
 
 /** Text in which `**…**` stands for a name on the screen. */
