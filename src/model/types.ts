@@ -461,7 +461,7 @@ export interface CameraView {
 }
 
 export interface StructureSettings {
-  system: 'rcc-frame' | 'load-bearing' | 'steel-frame';
+  system: 'rcc-frame' | 'steel-frame';
   /** Characteristic strength, MPa: of cubes with the Indian codes, of cylinders with the others. */
   concrete: number;
   /** Yield strength of the bars, MPa. */

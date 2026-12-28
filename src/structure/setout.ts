@@ -31,10 +31,12 @@ export function houseMark(project: Project): string {
     if (e.kind === 'wall') parts.push(`w${e.levelId}${e.a.x.toFixed(2)},${e.a.y.toFixed(2)},${e.b.x.toFixed(2)},${e.b.y.toFixed(2)},${e.role},${e.structural}`);
     else if (e.kind === 'opening') parts.push(`o${e.wallId}${e.t.toFixed(2)},${e.width.toFixed(2)}`);
     else if (e.kind === 'stair') parts.push(`s${e.levelId}${e.position.x.toFixed(2)},${e.position.y.toFixed(2)},${e.rotation},${e.shape},${e.steps}`);
+    else if (e.kind === 'slab') parts.push(`t${e.levelId}${e.use}${e.polygon.map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join()}`);
+    else if (e.kind === 'column' && e.decorative) parts.push(`p${e.levelId}${e.position.x.toFixed(2)},${e.position.y.toFixed(2)},${e.width}`);
   }
   for (const p of parts.sort()) eat(p);
-  const s = project.structure;
-  eat(`${s.system},${s.maxSpan},${s.columnMin}`);
+  const { setOutFor: _old, ...s } = project.structure;
+  eat(JSON.stringify([project.settings.codes, ...Object.entries(s).sort(([a], [b]) => (a < b ? -1 : 1))]));
   return h.toString(36);
 }
 
@@ -387,7 +389,6 @@ export interface SetOut {
 export function setOut(project: Project): SetOut {
   let base = withoutAuto(project);
   const remove = Object.keys(project.entities).filter((id) => !base.entities[id]);
-  const mark = houseMark(project);
   const ctx = houseContext(base);
   const level = (id: Id): number => ctx.levels.findIndex((l) => l.id === id);
   const own = ctx.byKind.column.filter((c) => !c.decorative).map((c) => ({ at: c.position, from: level(c.levelId), to: level(c.levelId) }));
@@ -427,7 +428,7 @@ export function setOut(project: Project): SetOut {
     footings = setFootings(now, feet, taken);
   }
   return {
-    entities: [...draft.columns.flatMap((c) => c.parts), ...draft.beams.map((b) => b.beam), ...footings], remove, mark,
+    entities: [...draft.columns.flatMap((c) => c.parts), ...draft.beams.map((b) => b.beam), ...footings], remove, mark: houseMark(base),
     floors: base.levels.filter((l) => l.slab !== project.levels.find((o) => o.id === l.id)?.slab).map((l) => ({ id: l.id, slab: l.slab })),
     slabs: Object.values(base.entities).flatMap((e) => (e.kind === 'slab' && e !== project.entities[e.id] ? [{ id: e.id, thickness: e.thickness }] : [])),
   };

@@ -18,6 +18,9 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Coloured plans with tinted furniture, room labels that dodge the furniture, exact text widths.
 - Blueprints: cover, site plan, floor, furniture, ceiling and roof plans, elevations, sections, room walls, doors and windows, rooms, furniture; ink, colour and blueprint look; A4 to A0
   and Arch B to D; PDF, DXF, SVG, PNG and printing; Blueprints screen with list, sheet and options.
+- Structure: one press sets out columns, beams, slabs and footings along the walls and makes each strong enough (IS, ACI or Eurocode, concrete or steel frame, 3D frame
+  solver, earthquake and wind). Structure screen with strength colours, bending, movement, bars in 3D, every check in words, settings and quantities. Of the 1,060 designs
+  1,056 hold everywhere; h111 and h312 have one beam at 101 to 102 %, h296 one slab that is too thin, and h078 sways a little too far.
 
 ## In progress
 
@@ -28,11 +31,10 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 3. **Interiors with the grey tile floor** were rendered before 28 December 17:30 UTC with roof tiles instead of the porcelain tile (`tile-grey`, styles in lines 102, 111 and 138 of
    `src/catalog/styles.ts`). Render those pictures again.
 
-## Then: structure
+## Now: structural sheets
 
-Workspace `structure`. Automatic column grid from wall corners and spans, beams, slabs (one-way or two-way), stairs, footings (pad, combined, strip, raft). Loads from materials,
-use, wind (IS 875-3) and earthquake (IS 1893, equivalent static). 3D frame solver, checks and bars by IS 456 and IS 13920, with ACI 318 and Eurocode 2 as choices. Utilisation colours in 3D,
-bar schedules, quantities, rebar in 3D, structural sheets. Everything marked as preliminary, to be checked by an engineer. Test the solver against hand calculations.
+S sheets in `src/drawings/sheets.ts`: notes, footing and column plan, framing plan of every floor, slab bars, schedules of columns, beams and footings, details, bar
+bending schedule. Bars and names come from `src/structure/rebar.ts` and `marks.ts`.
 
 ## Then: insights
 
@@ -59,3 +61,5 @@ portable), first-run tour, user guide, third-party licences, end-to-end tests of
 - A change of window glass seen from indoors has never been looked at in photo quality.
 - The bar with views in the design sheet wraps to two rows for big houses.
 - Terraces on top of a house could get a stair head room.
+- Structure, later: load-bearing brick houses, stairs as members of the frame, retaining walls, piles. Pictures of the 163 designs with rooms or terraces above an open
+  terrace are out of date since these got posts (28 December).

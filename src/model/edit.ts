@@ -87,10 +87,18 @@ export function isJoined(p: Project, w: Wall): boolean {
   return wallsOf(p, w.levelId).some((o) => o.id !== w.id && [w.a, w.b].some((q) => nearestOnSegment(q, o.a, o.b).distance < wallHalf(o) + 0.02));
 }
 
+/** Parts of the frame that are moved or copied on their own belong to the user from then on. Together with the house they stay with the app. */
+function keepByHand(p: Project, ids: readonly Id[]): void {
+  const list = ids.map((id) => p.entities[id]);
+  if (!list.every((e) => e?.kind === 'column' || e?.kind === 'beam' || e?.kind === 'footing')) return;
+  for (const e of list as Extract<Entity, { auto?: boolean }>[]) if (e.auto && !e.locked) delete e.auto;
+}
+
 const ADJUST = (q: Vec2, f: (v: Vec2) => Vec2): Vec2 => f(q);
 
 /** Applies a rigid movement (and optional mirror) to entities. `turn` is in degrees. */
 function transform(p: Project, base: Project, ids: readonly Id[], f: (v: Vec2) => Vec2, turn: (deg: number) => number, mirror: boolean): void {
+  keepByHand(p, ids);
   for (const id of ids) {
     const was = base.entities[id];
     const e = p.entities[id];
@@ -219,6 +227,7 @@ export function paste(p: Project, source: readonly Entity[], delta: Vec2, levelI
     p.entities[e.id] = e;
     out.push(e.id);
   }
+  keepByHand(p, out);
   if (delta.x || delta.y) {
     const base = { ...p, entities: structuredClone(Object.fromEntries(out.map((id) => [id, JSON.parse(JSON.stringify(p.entities[id])) as Entity]))) } as Project;
     transform(p, base, out, (v) => add(v, delta), (r) => r, false);

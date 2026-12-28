@@ -4,6 +4,9 @@ import type { LiveView } from './live';
 
 const EYE = 1.6;
 
+/** What a view must offer to be moved around in. */
+export type Viewer = Pick<LiveView, 'camera' | 'canvas' | 'onFrame' | 'moved' | 'invalidate' | 'cast' | 'cut'>;
+
 /** Moves the camera: turning round a point, sliding, zooming to the cursor, flying and walking. */
 export class Navigator {
   mode: 'orbit' | 'walk' = 'orbit';
@@ -18,7 +21,7 @@ export class Navigator {
   private feet = 0;
   onLevel: (y: number) => void = () => undefined;
 
-  constructor(private readonly live: LiveView) {
+  constructor(private readonly live: Viewer) {
     live.onFrame = (dt) => this.step(dt);
     this.apply();
   }

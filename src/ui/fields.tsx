@@ -13,7 +13,10 @@ export function usePatch<K extends EntityKind>(ids: readonly Id[], kind: K): (la
   return useMemo(() => (label, f, key) => edit(label, (p) => {
     for (const id of ids) {
       const e = get(p, id, kind);
-      if (e && !e.locked) f(e as Draft<EntityOf<K>>);
+      if (!e || e.locked) continue;
+      f(e as Draft<EntityOf<K>>);
+      // What is changed by hand is kept when the structure is set out again.
+      if ('auto' in e) delete e.auto;
     }
   }, { key: key && `${key}:${ids.join()}` }), [ids, kind]);
 }

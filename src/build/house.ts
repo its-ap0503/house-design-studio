@@ -2,7 +2,7 @@ import { material } from '@/catalog/materials';
 import { buildOpening, openingMaterials, openingShape, openingStyle } from '@/catalog/openings';
 import { type LevelGeom, type WallFace, type WallGeom, levelGeom, topSlabOf } from '@/geometry/level';
 import {
-  type Region, bounds, ccw, intersect, offsetRegions, pointInRegion, rectRing, region, simplifyRing, subtract, unionRegions, unionRings,
+  type Region, bounds, ccw, innerPoint, intersect, offsetRegions, orientedRect, pointInRegion, rectRing, region, simplifyRing, subtract, unionRegions, unionRings,
 } from '@/geometry/polygon';
 import { add, clamp, cross, dist, dot, fromAngle, mad, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import type {
@@ -839,6 +839,12 @@ function buildVoidGuards(ctx: HouseContext, index: number): Chunk {
   return set.finish(`guards:${level.id}`);
 }
 
+/** Outline of a column on the plan. */
+export function columnRing(c: Pick<Column, 'position' | 'shape' | 'width' | 'depth' | 'rotation'>, grow = 0): Vec2[] {
+  if (c.shape !== 'round') return orientedRect(c.position, c.width + 2 * grow, c.depth + 2 * grow, rad(c.rotation));
+  return Array.from({ length: 36 }, (_x, i) => mad(c.position, fromAngle((i * Math.PI) / 18), c.width / 2 + grow));
+}
+
 function buildColumn(ctx: HouseContext, c: Column): Chunk {
   const { project } = ctx;
   const set = new PartSet(c.levelId);
@@ -847,8 +853,7 @@ function buildColumn(ctx: HouseContext, c: Column): Chunk {
   const geom = ctx.geoms[li] ?? ctx.geoms[0]!;
   const y = c.decorative ? supportHeight(project, c.levelId, c.position) : level.elevation;
   const h = c.height ?? (c.decorative ? level.elevation + geom.clearHeight - y : level.height);
-  const buried = !c.decorative && inSolid(geom, c.position);
-  const draw = (b: MeshBuilder, grow: number, low: number, high: number) => {
+  const draw = (b: MeshBuilder, low: number, high: number) => {
     b.group((g) => {
       g.move(c.position.x, 0, -c.position.y).rotY(c.rotation);
       if (c.shape === 'round') {
@@ -862,23 +867,39 @@ function buildColumn(ctx: HouseContext, c: Column): Chunk {
             [r * 1.0, top - 0.33], [r * 0.9, top - 0.3], [r * 1.22, top - 0.2], [r * 1.24, top - 0.17],
           ], { crease: 45, seg: 32 });
           g.box(0, top - 0.1, 0, r * 2.6, 0.1, r * 2.6, { r: 0.006 });
-        } else g.cylinder(0, low, 0, c.width / 2 + grow, high - low, { seg: 36 });
+        } else g.cylinder(0, low, 0, c.width / 2, high - low, { seg: 36 });
       } else if (c.shape === 'steel') {
         const w = c.width;
         const d = c.depth;
         const t = Math.max(0.008, w * 0.06);
         for (const s of [-1, 1]) g.box(0, low, s * (d / 2 - t / 2), w, high - low, t);
         g.box(0, low, 0, t * 0.8, high - low, d - 2 * t);
-      } else g.box(0, low, 0, c.width + grow * 2, high - low, c.depth + grow * 2, { r: c.decorative ? 0.006 : 0, upright: true });
+      } else g.box(0, low, 0, c.width, high - low, c.depth, { r: c.decorative ? 0.006 : 0, upright: true });
     });
   };
-  const outside = !geom.footprint.some((r) => pointInRegion(c.position, r));
-  if (!buried) {
-    const room = geom.rooms.find((r) => pointInRegion(c.position, r.region))?.room;
-    const mat = c.material ?? (outside ? project.facade.trim : (room?.wall ?? WHITE));
-    draw(set.mesh('column', resolveRef(project, mat), c.id), c.decorative ? 0 : 0.012, y, y + Math.min(h, c.height ?? level.elevation + geom.clearHeight - y));
+  const finishAt = (p: Vec2): MaterialRef => {
+    if (c.material) return c.material;
+    if (!geom.footprint.some((r) => pointInRegion(p, r))) return project.facade.trim;
+    return geom.rooms.find((r) => pointInRegion(p, r.region))?.room?.wall ?? WHITE;
+  };
+  const top = y + Math.min(h, c.height ?? level.elevation + geom.clearHeight - y);
+  if (c.decorative || c.shape === 'steel') {
+    if (c.decorative || !inSolid(geom, c.position)) draw(set.mesh('column', resolveRef(project, finishAt(c.position)), c.id), y, top);
+  } else {
+    // Only what sticks out of the walls and out of dressed posts is seen, each side in the finish of its own room.
+    const ring = columnRing(c);
+    const posts = ctx.byKind.column.filter((q) => q.decorative && q.levelId === c.levelId && dist(q.position, c.position) < 1).map((q) => region(columnRing(q, 0.01)));
+    for (const r of subtract([region(ring)], [...geom.solid, ...posts])) {
+      const { point, radius } = innerPoint(r);
+      if (radius < 0.004) continue;
+      const wall = finishAt(point);
+      set.mesh('column', resolveRef(project, wall === project.facade.trim && !c.material && ring.some((p) => inSolid(geom, p)) ? project.facade.wall : wall), c.id).plate(r.outer, r.holes, y, top - y, { smooth: c.shape === 'round' });
+    }
   }
-  if (!c.decorative) draw(set.mesh('structure', c.shape === 'steel' ? 'structure-steel' : 'structure-concrete', c.id), 0, li === 0 ? Math.min(y, -0.35) : y, level.elevation + level.height);
+  if (!c.decorative) {
+    const foot = li === 0 ? ctx.byKind.footing.find((f) => f.columns?.includes(c.id)) : undefined;
+    draw(set.mesh('structure', c.shape === 'steel' ? 'structure-steel' : 'structure-concrete', c.id), li ? y : Math.min(y, foot ? foot.depth - foot.founding : -0.35), level.elevation + level.height);
+  }
   return set.finish(`column:${c.id}`);
 }
 
@@ -1104,7 +1125,8 @@ export class HouseBuilder {
     for (const e of ctx.byKind.slab) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildSlabEntity(ctx, e)));
     for (const e of ctx.byKind.roof) if (!e.hidden) chunks.push(this.use(e.id, [e, facade, project.levels, project.settings, ...ctx.geoms], () => this.roof(ctx, e)));
     for (const e of ctx.byKind.stair) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildStairEntity(ctx, e)));
-    for (const e of ctx.byKind.column) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildColumn(ctx, e)));
+    const posts = ctx.byKind.column.filter((c) => c.decorative);
+    for (const e of ctx.byKind.column) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base, ...(e.decorative ? [] : [...posts, ctx.byKind.footing.find((f) => f.columns?.includes(e.id))])], () => buildColumn(ctx, e)));
     for (const e of ctx.byKind.beam) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildBeam(ctx, e)));
     for (const e of ctx.byKind.footing) if (!e.hidden) chunks.push(this.use(e.id, [e], () => buildFooting(e)));
     for (const e of ctx.byKind.railing) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildRailingEntity(ctx, e)));

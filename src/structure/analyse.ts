@@ -2,6 +2,7 @@ import type { HouseContext } from '@/build/house';
 import { framed } from './area';
 import { bounds } from '@/geometry/polygon';
 import type { Beam, Column, Footing, Id } from '@/model/types';
+import { type Bend, type Deck, bendsOf } from './bends';
 import { type BeamDesign, beamSteel, designBeam, envelope } from './beams';
 import { type Code, CODES, type Combo } from './codes';
 import { type ColumnDesign, columnForces, columnSteel, designColumn, jointNeeds } from './columns';
@@ -49,8 +50,9 @@ export interface StructureResult {
   wind: Wind | null;
   drift: Drift[];
   quantities: Quantities;
-  /** Movement of the ends of every member under everyday load and in an earthquake, for showing how the house bends. */
-  shape: { id: Id; points: { x: number; y: number; z: number; usual: [number, number, number]; quakeX: [number, number, number]; quakeY: [number, number, number] }[] }[];
+  /** How every member and floor moves, for showing how the house bends. */
+  bends: Bend[];
+  decks: Deck[];
   /** Foot forces for the footings, by column. */
   feet: Record<Id, FootForce[]>;
 }
@@ -213,12 +215,7 @@ export function analyse(house: HouseContext): StructureResult {
     code: code.id, beams, columns, slabs, footings, issues, quake, wind, drift, feet,
     weight: { parts: loads.parts, floors: loads.floors.map(({ dead, live, shaken }) => ({ dead, live, shaken })) },
     quantities: measure(ctx, model, beams, columns, slabs, footings, code),
-    shape: results.length ? model.members.map((m) => ({ id: m.id, points: m.nodes.map((n) => {
-      const p = model.nodes[n]!;
-      const move = (r: number): [number, number, number] => [results[r]!.moves[n]![0]!, results[r]!.moves[n]![1]!, results[r]!.moves[n]![2]!];
-      const [a, b] = [move(0), move(1)];
-      return { x: p.x, y: p.y, z: p.z, usual: [a[0] + b[0], a[1] + b[1], a[2] + b[2]], quakeX: move(2), quakeY: move(3) };
-    }) })) : [],
+    ...bendsOf(solved, beams, code.driftFactor(s.ductile)),
   };
 }
 

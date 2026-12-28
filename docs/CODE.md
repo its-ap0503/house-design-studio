@@ -35,6 +35,7 @@
 | Path tracer | `native/*.h` (C), built to `src/render/kernel.wasm` by `scripts/build-kernel.mjs` | `packScene`, `packCamera`, `Tracer`, `makeSky`, `autoExposure`, `develop`, `autoLook(inside)` |
 | Live 3D | `src/view3d/live.ts` | `liveView()`: `setProject`, `setOptions`, `cut`, `mark`, `still`, `snapshot`, `borrow`; `navigator3d()` |
 | Drawings | `src/drawings/*` | see below |
+| Structure | `src/structure/*` | `setOut(project)` and `applySetOut`, `analyse(houseContext(project))`, `houseBars`, `memberMarks`; see below |
 | UI | `src/ui/kit.tsx` | Button, IconButton, Seg, Row, Section, Num, Slider, Toggle, Select, Text, Dialog, Menu |
 
 `src/dev.ts` puts `window.hds = { store, press, panes, live, nav }` on the page for tests in Chrome.
@@ -65,6 +66,20 @@ The scene format is meant to be shared with a WebGPU backend.
   (`sheetSvg`), `src/ui/blueprints/view.ts` (`sheetPng`). `layers.ts` names every `Pen.layer`; a new layer needs a line there. Check DXF files with ezdxf's `audit()`.
 - `press.worker.ts` draws the sheets for the Blueprints screen; `src/ui/blueprints/press.ts` talks to it and sends only the top-level parts of the project that changed.
 - Glyphs the drawing font lacks: ⌀ ⊥ ∠ □ △ ● ■. The icon set has no stairs icon; `StairIcon` is in `Rail.tsx`.
+
+## Structure
+
+- Frame axes are plan x, plan y and z up. Forces in kN and kNm, stresses in MPa. Load cases in this order: dead, live, quakeX, quakeY, turnX, turnY, windX, windY.
+- Floor 0 is the plinth, floor f the slab above level f−1. A beam with `position: 'top'` on level i carries floor i+1, `'plinth'` floor i. The slab of floor f is as thick as
+  `levels[f].slab`, the top one as the last level's.
+- `setout.ts` draws a frame (`layout.ts`), then lets slabs, beams, columns and footings grow until every check holds. What it makes has `auto: true` and is replaced the next
+  time; what a person changes or moves loses `auto` and stays. `houseMark` tells whether the house or the settings have changed since.
+- `area.ts` (`framed`) adds terraces and porch roofs on posts to the floors. Posts wider than 0.2 m mark the places for real columns; decorative columns carry nothing.
+- `model.ts` makes the frame, `loads.ts` brings the weights down to it, `lateral.ts` has earthquake and wind, `solve.ts` solves it with every floor stiff in its own plane.
+  `beams`, `columns`, `slabs`, `footings`, `steel` design the parts by the rules in `codes.ts`; each gives `use` and `checks` in plain words.
+- `rebar.ts` puts every bar into space, for the 3D view and the bar schedule. `bends.ts` gives the bent lines.
+- `structure.worker.ts` does the work; `src/ui/structure/engine.ts` talks to it and keeps the last result in `useFrame`. `src/view3d/frame.ts` (`frameView()`) draws it: one
+  mesh for all members, which the shader moves by three attributes (`moveA` everyday load, `moveB` and `moveC` earthquake).
 
 ## Pitfalls met so far
 

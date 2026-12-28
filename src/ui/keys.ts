@@ -25,7 +25,7 @@ function down(e: KeyboardEvent): void {
   const cmd = byKeys.get(name);
   if (s.dialog) return;
   if (typing(e.target) && !(e.ctrlKey && cmd && (cmd.group === 'File' || cmd.id === 'search'))) return;
-  const board = s.workspace === 'design' || s.workspace === 'structure';
+  const board = s.workspace === 'design';
   if (board) {
     const scene = s.viewMode === '3d' || (s.viewMode === 'split' && panes.last === 'scene');
     if (e.key === 'Escape') {
@@ -46,7 +46,7 @@ function down(e: KeyboardEvent): void {
       return e.preventDefault();
     }
   }
-  if (!cmd || (!board && !EVERYWHERE.has(cmd.group) && !name.startsWith('Ctrl+Z') && !name.startsWith('Ctrl+Y'))) return;
+  if (!cmd || (!board && !EVERYWHERE.has(cmd.group) && cmd.id !== 'undo' && cmd.id !== 'redo' && !(cmd.id === 'delete' && s.workspace === 'structure'))) return;
   if (s.workspace === 'start' && cmd.group !== 'File' && cmd.group !== 'Help') return;
   if (e.repeat && cmd.group !== 'Edit') return e.preventDefault();
   e.preventDefault();
