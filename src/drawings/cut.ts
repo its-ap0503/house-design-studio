@@ -6,7 +6,7 @@ import { GROUND_USES, slabTop } from '@/build/support';
 import { material } from '@/catalog/materials';
 import { openingShape } from '@/catalog/openings';
 import { topSlabOf } from '@/geometry/level';
-import { type Region, ccw, offsetRegions, offsetRing, orientedRect, region, rectRing, subtract, unionRegions } from '@/geometry/polygon';
+import { type Region, ccw, offsetRing, orientedRect, region, rectRing, subtract, unionRegions } from '@/geometry/polygon';
 import { roofBreaks, roofHeightAt } from '@/geometry/roof';
 import { dist, dot, fromAngle, lerp2, mad, norm, perp, rad, sub } from '@/geometry/vec';
 import type { Id, Vec2, Wall } from '@/model/types';
@@ -349,7 +349,7 @@ const intersectSpan = (list: Region[], a: number, b: number): Region[] => list.f
 });
 
 /** Outlines of thin things in the cut: frames, railings, dropped ceilings. Pairs of points in the picture plane. */
-export function sliceMeshes(chunks: readonly Chunk[], cut: CutLine): { pts: Vec2[]; closed: boolean }[] {
+export function sliceMeshes(ctx: HouseContext, chunks: readonly Chunk[], cut: CutLine): { pts: Vec2[]; closed: boolean }[] {
   const n = perp(cut.right);
   const segs: [Vec2, Vec2][] = [];
   const slice = (p: Float32Array, idx: Uint32Array, m: readonly number[] | null): void => {
@@ -383,7 +383,10 @@ export function sliceMeshes(chunks: readonly Chunk[], cut: CutLine): { pts: Vec2
     }
   };
   for (const c of chunks) {
-    for (const p of c.parts) if (p.cls === 'ceiling' || p.cls === 'railing') slice(p.mesh.positions, p.mesh.indices, null);
+    for (const p of c.parts) {
+      const e = p.entityId ? ctx.project.entities[p.entityId] : undefined;
+      if (p.cls === 'ceiling' || (p.cls === 'railing' && !(e?.kind === 'railing' && e.use !== 'railing'))) slice(p.mesh.positions, p.mesh.indices, null);
+    }
     for (const i of c.instances) if (i.cls === 'opening') for (const p of i.parts) slice(p.positions, p.indices, i.matrix);
   }
   return link(segs);
@@ -429,5 +432,3 @@ function link(segs: [Vec2, Vec2][]): { pts: Vec2[]; closed: boolean }[] {
   }
   return out;
 }
-
-export { offsetRegions };

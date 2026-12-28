@@ -19,11 +19,14 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 ## In progress
 
-1. **Pictures** (`npm run tools`, `npm run pictures`): 26 interiors, 43 doors and windows, 347 pieces, 1,060 designs. Finished ones are in `public/pictures`. Look at a
+1. **Pictures** (`npm run tools`, `npm run pictures`): 26 interiors (21 there), 43 doors and windows (17 there), 347 pieces (5 there), 1,060 designs. Finished ones are in `public/pictures`. Look at a
    contact sheet of each kind before committing them. Then check that gallery cards, style cards, the library panel and the search dialog show them.
 2. **Checks still open in the gallery and design view**: plan tabs and choices in the design sheet, "Open this design", return of the camera, starred list, dark theme,
    the furnish dialog, the held picture after a jump, light after switching between two designs.
-3. **Blueprints**: `src/drawings/hidden.ts`, `gather.ts` and `cut.ts` are written. The first front elevation came out right. `cut.ts` compiles but no section has been looked at yet.
+3. **Blueprints**: `src/drawings/hidden.ts`, `gather.ts` and `cut.ts` are written and work: a front elevation and a section through the stairs of `d010` look right.
+   They take about 1 and 2 seconds. Look at more houses (pitched roofs, courts, pools, round and arched windows) with
+   `npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts d010 section e stair` and `node scripts/look/shot.mjs out/look.png 1600 out/drawings/d010-section-e.svg`.
+   Still bare: no ground line, levels, hatches, notes or titles yet. Curtains draw too many lines in sections.
 
 ## Next: blueprints
 
