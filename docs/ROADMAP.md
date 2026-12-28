@@ -63,12 +63,11 @@ Release with all pictures, tried once more on Windows, then on the owner's PC.
 
 ## Small things noted
 
-- The denoiser needs Microsoft's Visual C++ runtime. Most PCs have it; without it the app falls back to its own filter and says so once.
+- The denoiser needs three files of Microsoft's C++ runtime. The installers made on GitHub carry them; one packed on Linux does not, and then the app uses its own filter and says so once.
 - Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts);
   no way yet to move a view on its sheet.
 - Structure: beams in one line may still have different depths, and columns can stand a hand's breadth out of line with each other; evening both out would make building easier.
 - `itemFinishes` checks the catalogue default instead of the item's option for moulded wall panels.
-- A change of window glass seen from indoors has never been looked at in photo quality.
 - The bar with views in the design sheet wraps to two rows for big houses.
 - Terraces on top of a house could get a stair head room.
 - Structure, later: load-bearing brick houses, stairs as members of the frame, retaining walls, piles.
