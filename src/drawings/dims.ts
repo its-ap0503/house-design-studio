@@ -4,6 +4,7 @@ import { angleOf, dist, dot, mad, mid, norm, perp, sub } from '@/geometry/vec';
 import type { UnitSystem, Vec2 } from '@/model/types';
 import { formatLength } from '@/model/units';
 import type { Pen, Prim } from './prims';
+import { textWidth } from './textwidth';
 
 const PEN: Pen = { layer: 'dimension', weight: 0.15, color: 'soft' };
 
@@ -35,7 +36,7 @@ export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, m
   const text = opts.text ?? formatLength(length, units, { bare: true });
   const angle = readable(angleOf(d));
   const up = { x: -Math.sin(angle), y: Math.cos(angle) };
-  const wide = text.length * size * 0.55 * mm;
+  const wide = textWidth(text, size) * mm;
   let at = mad(mid(p, q), up, 0.7 * mm);
   // A figure too long for its gap stands just outside of it.
   if (wide > length - 0.5 * mm) at = mad(at, up, wide > length * 1.6 ? 0.4 * size * mm : 0);

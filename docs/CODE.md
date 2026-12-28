@@ -1,0 +1,65 @@
+# How the code hangs together
+
+## Conventions
+
+- Metres. Plan is x right, y up (north). The road and the front are normally in the south (small y). 3D is `X = x, Y = height, Z = -y`.
+- Angles in entity fields are degrees, counter-clockwise. `level.elevation` is the finished floor; its slab hangs below it.
+- Everything lives in `project.entities[id]`, told apart by `kind`. The project is plain JSON (`src/model/types.ts`). A `.house` file is a zip of
+  `project.json` and `preview.jpg`.
+- Rooms are the holes in the union of wall outlines (`levelGeom`). A room record only has a seed point, name, type and finishes.
+- Material reference: library id (`oak-plank`), paint (`paint:#e8e2d6:matt|eggshell|satin|gloss`), custom id, or `facade:wall|accent|plinth|trim|frame|door|glass`
+  (resolved by `resolveRef`). Walls take `finishLeft` and `finishRight`, seen walking from `a` to `b`. UVs are metres, except for `UNIT_PATTERNS` (art, rug, screen).
+- Items: the front faces −y before rotation, +x is the right side. Ceiling items measure `z` down from the ceiling and `size[2]` is the whole drop.
+  `ItemDef.front` is the free space needed in front.
+- `itemHeight` (`src/build/items.ts`): ceiling items hang from the clear height; everything else stands on `supportHeight` + `z`. `supportHeight` is the floor inside the
+  house, and outside the highest slab there, or 0. On a flat roof: top level with `z = level.height + 0.005`; plans leave these out unless `PlanOptions.roof`.
+- `Opening.t` is the distance in metres along the wall to the opening's middle. A leaf swings to the right of a→b with its hinge at the `a` end;
+  `flipSide` and `flipHand` change that. Free space is on the right of `p0→p1` in a `WallFace`.
+- Slabs: ground uses (`GROUND_USES`) measure `top` from the ground, all others from the floor. Railing `use`: railing, fence, boundary, hedge.
+- Roofs: `roofShape(roof, base)` gives planes in absolute heights of the underside. For `shed` the `direction` is the way it climbs, for `gable` and `butterfly` the
+  ridge. Right-angled gable outlines with six or more corners go through `src/geometry/wings.ts`, others through a straight skeleton. Pitched roofs cannot have holes,
+  so houses with an open court have flat roofs.
+- Floors: the plate is the union of the footprints below and above; what no room covers becomes a terrace or the roof. Stairs cut `stairLayout(...).void`.
+  Rooms with `open: 'sky'` cut every slab above, rooms with `open: 'below'` cut their own floor.
+
+## Main entry points
+
+| Area | Where | Use |
+|---|---|---|
+| Make a project | `src/model/defaults.ts`, `src/model/draft.ts` | `createProject`, `makeLevels`, `Draft` with `wall`, `ring`, `opening`, `room`, `item`, `slab`, `roof`, `stair`, `column`, `railing` |
+| Edit | `src/model/edit.ts`, `src/store/actions.ts`, `src/store/store.ts` | `edit(label, fn, {select, key})`, `begin/drag/end/abort`, `undo/redo`, `openProject`, `openDialog`, `toast`, `setPrefs` |
+| Geometry | `src/geometry/level.ts`, `polygon.ts`, `roof.ts` | `levelGeom(project, levelId)`, region helpers |
+| 3D model | `src/build/house.ts` | `new HouseBuilder(buildItem, buildSite).build(project)` gives `{ chunks, ctx }` |
+| Catalogue | `src/catalog/*` | `material(ref, project)`, `itemDef`, `itemMesh`, `itemSymbol`, `VARIANTS`, `OPENING_STYLES`, `ASSEMBLIES`, `uValue`, `INTERIOR_STYLES`, `FACADE_STYLES`, `facadeVariant` |
+| Design library | `src/design/*`, `src/data/designs.json` | `makeDesign(design, choice)`, `furnishRoom`, `applyInterior`, `applyFacade`, `findDesigns` |
+| Path tracer | `native/*.h` (C), built to `src/render/kernel.wasm` by `scripts/build-kernel.mjs` | `packScene`, `packCamera`, `Tracer`, `makeSky`, `autoExposure`, `develop`, `autoLook(inside)` |
+| Live 3D | `src/view3d/live.ts` | `liveView()`: `setProject`, `setOptions`, `cut`, `mark`, `still`, `snapshot`, `borrow`; `navigator3d()` |
+| Drawings | `src/drawings/*` | see below |
+| UI | `src/ui/kit.tsx` | Button, IconButton, Seg, Row, Section, Num, Slider, Toggle, Select, Text, Dialog, Menu |
+
+`src/dev.ts` puts `window.hds = { store, panes, live, nav }` on the page for tests in Chrome.
+
+## Light
+
+The live view (three.js, WebGL 2) takes its indirect light from grids of light probes that the path tracer works out in WebAssembly workers, room by room. When the
+camera rests, a path-traced photo fades in over it. `autoLook` develops outside views `punchy` +0.6 stops and inside views `natural` +0.2; `settings.look` can fix one look.
+After a jump the old picture is held until the new one has been metered, and the light of another project is dropped (`MaterialShop.forget`).
+The scene format is meant to be shared with a WebGPU backend.
+
+## Drawings
+
+- A drawing is a list of `Prim` (line, path, arc, text) in model metres. Pens are in paper millimetres; `mm` is the size of one paper millimetre in model metres (0.1 at 1:100).
+  Colours are tones (`ink soft faint paper poche accent`) or hex; `LOOKS` turns tones into colour, ink, dark or blueprint.
+- `drawPlan(project, levelId, options)` serves the editor and the printed sheets alike; `autoDimensions` adds the chains; `Painter` draws on a canvas, `toSvg` writes SVG.
+- `textwidth.ts` has exact letter widths of the drawing font (IBM Plex Sans Condensed): `textWidth`, `wrapText`, `clipText`. Sizes are cap heights.
+- `hidden.ts` makes elevations and sections: `lookAt(solids, frame, cuts)` paints the geometry into a fine depth picture, then walks along every edge and keeps the
+  stretches that can be seen and where the surfaces on both sides differ. Result: strokes of four classes (1 thin, 2 step, 3 big step, 4 outline), pens 0.13, 0.25, 0.35, 0.5 mm.
+- `gather.ts` picks what a view shows (`outside`, `section`, `room`); `extent` measures it.
+- `cut.ts` works out what a vertical plane cuts through, by material (`cutHouse`), and slices thin things such as window frames (`sliceMeshes`). `CUT_HATCH` has the hatches.
+- Glyphs the drawing font lacks: ⌀ ⊥ ∠ □ △ ● ■. The icon set has no stairs icon; `StairIcon` is in `Rail.tsx`.
+
+## Pitfalls met so far
+
+- `Rng.weighted` takes pairs `[value, weight]`. `sunHours(lat, day)` in that order. `Room` has `roomType`, not `type`.
+- Windows headers define `near` and `far` as macros; `native/main.c` undefines them.
+- Rounded furniture options must exist in the catalogue (`tests/unit/library.test.ts` checks them).

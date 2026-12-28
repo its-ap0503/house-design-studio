@@ -97,7 +97,7 @@ let done = 0;
 for (const [i, id] of job.ids.entries()) {
   if (i % parts !== nth - 1 || (wanted && !wanted.has(id))) continue;
   const file = `${folder}/${id}.png`;
-  if (existsSync(file)) continue;
+  if (existsSync(file) || existsSync(`public/pictures/${kind}/${id}.webp`)) continue;
   job.make(id, file);
   if (++done % 20 === 0) console.log(done, 'pictures,', ((performance.now() - start) / 1000 / done).toFixed(2), 's each');
 }

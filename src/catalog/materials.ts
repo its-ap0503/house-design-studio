@@ -1,5 +1,5 @@
 import type { Material, MaterialCategory, MaterialRef, Project, TexturePattern } from '@/model/types';
-import { shade } from './colour';
+import { oklab, shade } from './colour';
 
 /** Sheen of a paint, from flat to mirror-like. */
 export type PaintFinish = 'matt' | 'eggshell' | 'satin' | 'gloss';
@@ -342,6 +342,24 @@ export const PAINTS: { family: string; colours: [name: string, hex: string][] }[
   { family: 'Lilacs', colours: [['Lavender', '#d6d0de'], ['Wisteria', '#b8aec9'], ['Heather', '#9b8ea6'], ['Plum', '#634c66']] },
 ];
 
+/** Name of the nearest library paint, pale or deep where the colour is clearly lighter or darker. */
+export function paintName(hex: string): string {
+  const [l, a, b] = oklab(hex);
+  let best = '';
+  let near = Infinity;
+  let diff = 0;
+  for (const { colours } of PAINTS) for (const [name, c] of colours) {
+    const [l2, a2, b2] = oklab(c);
+    // Hue counts for more than lightness, which the words pale and deep make up for.
+    const d = Math.hypot((l - l2) * 0.6, (a - a2) * 1.8, (b - b2) * 1.8);
+    if (d >= near) continue;
+    near = d;
+    best = name;
+    diff = l - l2;
+  }
+  return diff > 0.055 ? `Pale ${best.toLowerCase()}` : diff < -0.055 ? `Deep ${best.toLowerCase()}` : best;
+}
+
 const paintCache = new Map<string, Material>();
 
 function paintMaterial(ref: string): Material {
@@ -349,10 +367,9 @@ function paintMaterial(ref: string): Material {
   if (m) return m;
   const [, hex = '#e8e2d6', finish = 'matt'] = ref.split(':');
   const f = PAINT[finish as PaintFinish] ?? PAINT.matt;
-  const named = PAINTS.flatMap((g) => g.colours).find((c) => c[1] === hex);
   m = {
     id: ref,
-    name: `${named ? named[0] : hex.toUpperCase()}, ${f.label.toLowerCase()} paint`,
+    name: `${paintName(hex)}, ${f.label.toLowerCase()} paint`,
     category: 'paint',
     pattern: finish === 'gloss' || finish === 'satin' ? 'none' : 'plaster',
     color: hex,

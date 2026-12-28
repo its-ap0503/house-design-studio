@@ -3,12 +3,13 @@ import { roadDirection } from '@/build/site';
 import { type StairLayout, stairLayout } from '@/build/stairs';
 import { GROUND_USES } from '@/build/support';
 import { resolveRef } from '@/build/house';
+import { mixHex } from '@/catalog/colour';
 import { itemDef, itemMaterials, itemSymbol } from '@/catalog/items';
 import { material, swatch } from '@/catalog/materials';
 import { openingStyle, openingSymbol } from '@/catalog/openings';
 import { roomSpec } from '@/catalog/rooms';
 import { type LevelGeom, type WallGeom, levelGeom } from '@/geometry/level';
-import { type Box2, type Region, bandAround, bounds, ccw, innerPoint, offsetRegions, orientedBounds, orientedRect, region, samplePath, subtract } from '@/geometry/polygon';
+import { type Box2, type Region, bandAround, bounds, ccw, innerPoint, offsetRegions, orientedBounds, orientedRect, pointInRegion, region, samplePath, subtract } from '@/geometry/polygon';
 import { roofLines } from '@/geometry/roof';
 import { angleOf, lerp2, mad, mid, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import type {
@@ -18,6 +19,7 @@ import { formatArea, formatLength } from '@/model/units';
 import { dimension, readable } from './dims';
 import { type Fill, type HatchKind, type Pen, type Prim, transformPrims } from './prims';
 import { serviceSymbol } from './services';
+import { textWidth } from './textwidth';
 
 export interface PlanOptions {
   /** `finish` shows floor materials, `type` tints rooms by use. */
@@ -170,29 +172,66 @@ export function roomSize(r: LevelGeom['rooms'][number]): [number, number] {
   return flat ? [b.width, b.depth] : [b.depth, b.width];
 }
 
-function label(r: LevelGeom['rooms'][number], o: PlanOptions): Prim[] {
-  if (!r.room) return [];
-  const { units, text = 1 } = o;
-  const mm = o.mm * text;
+interface Line {
+  text: string;
+  size: number;
+  bold?: boolean;
+}
+
+/** Ways to label a room, from everything in full size down to a small name. */
+function choices(r: LevelGeom['rooms'][number], o: PlanOptions): { lines: Line[]; k: number }[] {
+  const { units } = o;
   const [w, d] = roomSize(r);
-  const name = r.room.name;
-  const size = units === 'metric' ? `${w.toFixed(2)} × ${d.toFixed(2)} m` : `${formatLength(w, units)} × ${formatLength(d, units)}`;
+  const name: Line = { text: r.room!.name, size: 2.3, bold: true };
+  const size: Line = { text: units === 'metric' ? `${w.toFixed(2)} × ${d.toFixed(2)} m` : `${formatLength(w, units)} × ${formatLength(d, units)}`, size: 1.8 };
+  const area: Line = { text: formatArea(r.area, units), size: 1.8 };
+  const out: { lines: Line[]; k: number }[] = [];
+  const sizes = o.dimensions && r.area > 1.6;
+  if (sizes && r.area > 5) for (const k of [1, 0.88]) out.push({ lines: [name, size, area], k });
+  if (sizes) for (const k of [1, 0.88]) out.push({ lines: [name, size], k });
+  if (r.area > 5) for (const k of [1, 0.88]) out.push({ lines: [name, area], k });
+  for (const k of [1, 0.88, 0.76, 0.66]) out.push({ lines: [name], k });
+  return out;
+}
+
+/** Name and size of a room, put where the least furniture stands in the way. */
+function label(r: LevelGeom['rooms'][number], o: PlanOptions, busy: readonly Box2[]): Prim[] {
+  if (!r.room) return [];
+  const { text = 1 } = o;
+  const mm = o.mm * text;
   const c = r.center;
-  const lines: { text: string; size: number; bold?: boolean }[] = [{ text: name, size: 2.3, bold: true }];
-  if (o.dimensions && r.area > 1.6) lines.push({ text: size, size: 1.8 });
-  if (r.area > 5) lines.push({ text: formatArea(r.area, units), size: 1.8 });
-  const wide = Math.max(...lines.map((l) => l.text.length * l.size * 0.54)) * mm;
   const across = reach(r.region, c, { x: 1, y: 0 });
   const along = reach(r.region, c, { x: 0, y: 1 });
-  const turn = across < wide && along > across * 1.25;
-  const room = turn ? along : across;
-  const k = Math.min(1, Math.max(0.62, room / wide));
-  const angle = turn ? Math.PI / 2 : 0;
+  let pick: { lines: Line[]; k: number; w: number; h: number; turn: boolean } | null = null;
+  for (const { lines, k } of choices(r, o)) {
+    const w = Math.max(...lines.map((l) => textWidth(l.text, l.size, l.bold))) * k * mm;
+    const h = (lines.length * 3.1 - 0.8) * k * mm;
+    const tall = lines.length > 1 ? 0.52 : 0.8;
+    if (w < across * 0.94 && h < along * tall) pick = { lines, k, w, h, turn: false };
+    else if (along > across * 1.25 && w < along * 0.94 && h < across * tall) pick = { lines, k, w, h, turn: true };
+    if (pick) break;
+  }
+  if (!pick) return [];
+  const { lines, k, turn } = pick;
+  const [bw, bh] = turn ? [pick.h, pick.w] : [pick.w, pick.h];
+  const near = busy.filter((b) => b.maxX > c.x - across && b.minX < c.x + across && b.maxY > c.y - along && b.minY < c.y + along);
+  let at = c;
+  let best = Infinity;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+    const p = { x: c.x + (i / 8) * across, y: c.y + (j / 8) * along };
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => ({ x: p.x + (x! * bw) / 2, y: p.y + (y! * bh) / 2 }));
+    if ((i || j) && !corners.every((q) => pointInRegion(q, r.region))) continue;
+    let over = 0;
+    for (const b of near) over += Math.max(0, Math.min(b.maxX, p.x + bw / 2) - Math.max(b.minX, p.x - bw / 2)) * Math.max(0, Math.min(b.maxY, p.y + bh / 2) - Math.max(b.minY, p.y - bh / 2));
+    const score = over / (bw * bh) + (Math.hypot(i, j) / 8) * 0.7;
+    if (score < best - 1e-9) {
+      best = score;
+      at = p;
+    }
+  }
   const down = turn ? { x: 1, y: 0 } : { x: 0, y: -1 };
-  const gap = 3.1 * k * mm;
-  const keep = room / wide < 0.62 ? lines.slice(0, 1) : lines;
-  return keep.map((l, i) => ({
-    k: 'text', at: mad(c, down, (i - (keep.length - 1) / 2) * gap), text: l.text, size: l.size * k * text, bold: l.bold, angle, align: 'center', base: 'middle',
+  return lines.map((l, i) => ({
+    k: 'text', at: mad(at, down, (i - (lines.length - 1) / 2) * 3.1 * k * mm), text: l.text, size: l.size * k * text, bold: l.bold, angle: turn ? Math.PI / 2 : 0, align: 'center', base: 'middle',
     pen: pen('label', 0.18, l.bold ? 'ink' : 'soft'), halo: true,
   }));
 }
@@ -235,7 +274,7 @@ function slabName(s: Slab, o: PlanOptions): Prim[] {
   const b = bounds(s.polygon);
   const turn = b.maxY - b.minY > (b.maxX - b.minX) * 1.8;
   const room = Math.max(radius * 2, turn ? b.maxY - b.minY : b.maxX - b.minX) * 0.9;
-  const k = Math.min(1, room / (s.name.length * 2 * 0.54 * o.mm * text));
+  const k = Math.min(1, room / (textWidth(s.name, 2) * o.mm * text));
   if (k < 0.55) return [];
   return [{ k: 'text', at: radius * 2 > 1.2 ? point : { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }, text: s.name, size: 2 * k * text, angle: turn ? Math.PI / 2 : 0, align: 'center', base: 'middle', pen: pen('label', 0.18, 'soft'), halo: true }];
 }
@@ -333,29 +372,34 @@ function roof(p: Project, r: Roof, o: PlanOptions): Prim[] {
   return out;
 }
 
-const itemCache = new WeakMap<Item, Prim[]>();
+const itemCache = new WeakMap<Item, { tint: string | null; prims: Prim[] }>();
 
-function item(i: Item): Prim[] {
-  let prims = itemCache.get(i);
-  if (prims) return prims;
+/** Symbol of a piece. With a tint it is filled with that colour, otherwise it stays white. */
+function item(i: Item, tint: string | null): Prim[] {
+  const hit = itemCache.get(i);
+  if (hit && hit.tint === tint) return hit.prims;
   const def = itemDef(i.type);
   const hung = def?.mount === 'ceiling';
+  const plant = def?.group === 'Plants';
+  const body: Fill = tint ? { color: tint, opacity: plant ? 0.86 : 1 } : { color: 'paper' };
   const own = itemSymbol(i).map((q): Prim => {
-    const base = { ...q.pen, layer: hung ? 'ceiling' : def?.group === 'Plants' ? 'planting' : 'furniture', weight: q.pen?.weight ?? 0.18, ...(hung ? { dash: [1, 0.8], color: 'soft' } : {}) } as Pen;
-    if (q.k === 'path') return { ...q, pen: base, fill: q.closed && !hung ? (q.fill ?? { color: 'paper' }) : q.fill };
-    if (q.k === 'arc') return { ...q, pen: base, fill: !hung && Math.abs(q.to - q.from) > 6.2 ? (q.fill ?? { color: 'paper' }) : q.fill };
+    const base = { ...q.pen, layer: hung ? 'ceiling' : plant ? 'planting' : 'furniture', weight: q.pen?.weight ?? 0.18, ...(hung ? { dash: [1, 0.8], color: 'soft' } : {}) } as Pen;
+    if (q.k === 'path') return { ...q, pen: base, fill: q.closed && !hung ? (q.fill ?? body) : q.fill };
+    if (q.k === 'arc') return { ...q, pen: base, fill: !hung && Math.abs(q.to - q.from) > 6.2 ? (q.fill ?? body) : q.fill };
     return { ...q, pen: base };
   });
-  prims = transformPrims(own, i.position, rad(i.rotation), i.mirrored);
-  itemCache.set(i, prims);
+  const prims = transformPrims(own, i.position, rad(i.rotation), i.mirrored);
+  itemCache.set(i, { tint, prims });
   return prims;
 }
 
-/** Colour a piece shows on a coloured plan: that of its biggest part. */
+/** Colour a piece shows on a coloured plan: a light tone of its main material. */
 export function itemColour(p: Project, i: Item): string {
+  const def = itemDef(i.type);
   const m = itemMaterials(i);
-  const ref = Object.values(m)[0];
-  return ref ? swatch(material(resolveRef(p, ref), p)) : '#dddddd';
+  const ref = def?.group === 'Plants' ? (m.leaf ?? m.leaves ?? Object.values(m)[0]) : Object.values(m)[0];
+  const c = ref ? swatch(material(resolveRef(p, ref), p)) : '#dddddd';
+  return mixHex(c, '#ffffff', def?.group === 'Plants' ? 0.25 : def?.flat ? 0.35 : 0.5);
 }
 
 /** Drawing order of pieces: rugs, then low things, then what hangs above. */
@@ -461,7 +505,7 @@ export function drawPlan(p: Project, levelId: Id, o: PlanOptions): Drawn[] {
   for (const s of of('stair')) out.push({ id: s.id, what: 'stair', prims: stair(s, stairLayout(s, s.rise ?? height), true, o.mm, o.text) });
   // Tanks and panels on the roof belong to the roof plan.
   const items = o.furniture || o.ceiling ? of('item').filter((i) => (itemDef(i.type)?.mount === 'ceiling' ? o.ceiling : o.furniture && (o.roof || i.z < height - 0.1))).sort((a, b) => itemRank(a) - itemRank(b)) : [];
-  for (const i of items) out.push({ id: i.id, what: 'item', prims: item(i) });
+  for (const i of items) out.push({ id: i.id, what: 'item', prims: item(i, o.rooms === 'finish' ? itemColour(p, i) : null) });
   for (const r of of('railing')) out.push({ id: r.id, what: 'railing', prims: railing(r) });
   const hidden = new Set(of('wall').map((w) => w.id));
   for (const w of walls(g, o.walls)) if (w.id === null || hidden.has(w.id)) out.push(w);
@@ -473,7 +517,8 @@ export function drawPlan(p: Project, levelId: Id, o: PlanOptions): Drawn[] {
   if (o.services) for (const s of of('service')) out.push({ id: s.id, what: 'service', prims: service(s, o.mm) });
   if (o.labels) {
     for (const s of slabs) if (s.name) out.push({ id: s.id, what: 'slab', prims: slabName(s, o) });
-    for (const r of g.rooms) if (r.room && !r.room.hidden) out.push({ id: r.room.id, what: 'room', prims: label(r, o) });
+    const busy = items.filter((i) => !itemDef(i.type)?.flat && itemDef(i.type)?.mount !== 'ceiling').map((i) => bounds(orientedRect(i.position, i.size[0], i.size[1], rad(i.rotation))));
+    for (const r of g.rooms) if (r.room && !r.room.hidden) out.push({ id: r.room.id, what: 'room', prims: label(r, o, busy) });
   }
   if (o.dimensions) for (const d of of('dimension')) out.push({ id: d.id, what: 'dimension', prims: dimension(d.a, d.b, (d as Dimension).offset, o.units, o.mm, { size: 1.8 * (o.text ?? 1) }) });
   for (const t of of('text')) out.push({ id: t.id, what: 'text', prims: text(t, o.mm) });

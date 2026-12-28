@@ -1,9 +1,26 @@
 /* Command line renderer used for tests: hds-render scene.bin textures.bin out.bin width height samples threads */
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <malloc.h>
+#undef near
+#undef far
+#define aligned_alloc(align, size) _aligned_malloc(size, align)
+typedef HANDLE Thread;
+#define THREAD_FN DWORD WINAPI
+#define thread_start(t, fn) (*(t) = CreateThread(0, 16u << 20, fn, 0, 0, 0))
+#define thread_join(t) WaitForSingleObject(t, INFINITE)
+#else
+#include <pthread.h>
 #include <time.h>
+typedef pthread_t Thread;
+#define THREAD_FN void *
+#define thread_start(t, fn) pthread_create(t, 0, fn, 0)
+#define thread_join(t) pthread_join(t, 0)
+#endif
 #include "scene.h"
 
 static Scene scene;
@@ -13,9 +30,13 @@ static u32 samples, tiles_x, tiles_y;
 static u32 next_tile;
 #define TILE 32u
 
+#ifdef _WIN32
+static double now(void) { LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return (double)t.QuadPart / (double)f.QuadPart; }
+#else
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec; }
+#endif
 
-static void *worker(void *arg) {
+static THREAD_FN worker(void *arg) {
   (void)arg;
   for (;;) {
     u32 t = __atomic_fetch_add(&next_tile, 1, __ATOMIC_RELAXED);
@@ -58,9 +79,10 @@ int main(int argc, char **argv) {
   extra = calloc((u64)cam.width * cam.height * 8, 4);
   tiles_x = (cam.width + TILE - 1) / TILE;
   tiles_y = (cam.height + TILE - 1) / TILE;
-  pthread_t th[64];
-  for (int i = 0; i < threads; i++) pthread_create(&th[i], 0, worker, 0);
-  for (int i = 0; i < threads; i++) pthread_join(th[i], 0);
+  Thread th[64];
+  if (threads > 64) threads = 64;
+  for (int i = 0; i < threads; i++) thread_start(&th[i], worker);
+  for (int i = 0; i < threads; i++) thread_join(th[i]);
   double t2 = now();
   FILE *out = fopen(argv[4], "wb");
   fwrite(sum, 4, (u64)cam.width * cam.height * 4, out);

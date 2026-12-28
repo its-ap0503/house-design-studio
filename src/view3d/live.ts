@@ -115,6 +115,7 @@ export class LiveView {
   private indoors = 0;
   private wanted: number | null = null;
   private metered = 0;
+  private jumped = performance.now();
   private dirty = true;
   private raf = 0;
   private width = 2;
@@ -188,6 +189,8 @@ export class LiveView {
     if (p === this.project) return;
     const before = this.project;
     this.project = p;
+    // Another house: its rooms may go by the same names, but their light is their own.
+    if (before && before.id !== p.id) this.materials.forget(this.skyEnv);
     const { chunks, ctx } = this.builder.build(p);
     this.ctx = ctx;
     const next = new Set(chunks);
@@ -534,6 +537,8 @@ export class LiveView {
       r.render(this.scene, this.camera);
       this.measure();
     }
+    // After a jump the last picture stays for a moment, until it is known how bright the new one is.
+    if (this.wanted === null && performance.now() - this.jumped < 1200) return this.invalidate();
     const shade = !photo && !this.software && this.options.quality !== 'light';
     if (shade) {
       const u = this.occlusion.uniforms;
@@ -613,6 +618,7 @@ export class LiveView {
   /** Forgets the brightness of the last view, for jumps between places. */
   cut(): void {
     this.wanted = null;
+    this.jumped = performance.now();
     this.metered = 0;
     this.moved();
   }

@@ -1,12 +1,12 @@
 /*
  * Renders pictures of houses and furniture from Node, with the same light engine as the app, built as a normal
- * program so that it runs on all processor cores. Needs clang, and Intel's denoiser in `vendor/oidn` or `OIDN_DIR`.
+ * program so that it runs on all processor cores. `node scripts/tools.mjs` puts the engine and Intel's denoiser into `vendor`.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { HouseBuilder } from '@/build/house';
 import type { PartClass } from '@/build/parts';
@@ -19,15 +19,16 @@ import { makeSky } from '@/render/sky';
 import { type Look, autoExposure, develop, toneMap } from '@/render/tonemap';
 
 const CACHE = process.env.HDS_CACHE ?? join(tmpdir(), 'hds-pictures');
+const EXE = process.platform === 'win32' ? '.exe' : '';
 const OIDN = process.env.OIDN_DIR ?? 'vendor/oidn';
-const ENGINE = process.env.HDS_RENDER ?? join(CACHE, 'hds-render');
+const ENGINE = resolve(process.env.HDS_RENDER ?? join('vendor', `hds-render${EXE}`));
 const THREADS = process.env.HDS_THREADS ?? '4';
 mkdirSync(join(CACHE, 'textures'), { recursive: true });
 /** Every run has its own folder, so that several can work side by side. */
 const DIR = mkdtempSync(join(CACHE, 'run-'));
 
 function engine(): string {
-  if (!existsSync(ENGINE)) execFileSync('clang', ['-O3', '-march=native', '-ffp-contract=fast', '-fno-math-errno', 'main.c', '-o', ENGINE, '-lpthread', '-lm'], { cwd: 'native', stdio: 'inherit' });
+  if (!existsSync(ENGINE)) throw new Error('The renderer is missing. Run: node scripts/tools.mjs');
   return ENGINE;
 }
 
@@ -125,7 +126,7 @@ function trace(project: Project, view: View, o: PictureOptions, clean: boolean):
   writePfm(at('c.pfm'), f, 4, 0, w, h, 1 / samples);
   writePfm(at('a.pfm'), extra, 8, 0, w, h, 1 / samples);
   writePfm(at('n.pfm'), extra, 8, 4, w, h, 1 / samples);
-  execFileSync(join(OIDN, 'bin/oidnDenoise'), ['-d', 'cpu', '--hdr', at('c.pfm'), '--alb', at('a.pfm'), '--nrm', at('n.pfm'), '-o', at('o.pfm')], { env: { ...process.env, LD_LIBRARY_PATH: join(OIDN, 'lib') }, stdio: 'ignore' });
+  execFileSync(resolve(OIDN, 'bin', `oidnDenoise${EXE}`), ['-d', 'cpu', '--hdr', at('c.pfm'), '--alb', at('a.pfm'), '--nrm', at('n.pfm'), '-o', at('o.pfm')], { env: { ...process.env, LD_LIBRARY_PATH: join(OIDN, 'lib') }, stdio: 'ignore' });
   return { light: readPfm(at('o.pfm'), w, h), extra };
 }
 

@@ -301,6 +301,17 @@ export class MaterialShop {
     for (const p of this.made.values()) if (rooms.has(p.room)) this.light(p);
   }
 
+  /** Drops the light of every room, for when another house comes up. The sky lights it until its own light is known. */
+  forget(sky: THREE.Texture | null): void {
+    for (const [k, r] of this.rooms) {
+      r.volume?.dispose();
+      if (k !== '') r.env?.dispose();
+    }
+    this.rooms.clear();
+    this.rooms.set('', { volume: null, min: new THREE.Vector3(), size: new THREE.Vector3(1, 1, 1), dims: new THREE.Vector3(1, 1, 1), env: sky, box: null, eye: new THREE.Vector3() });
+    for (const p of this.made.values()) this.light(p);
+  }
+
   roomLight(room: string): RoomLight | undefined {
     return this.rooms.get(room);
   }
