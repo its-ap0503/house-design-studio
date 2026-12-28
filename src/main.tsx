@@ -1,12 +1,16 @@
-import { liveView } from './view3d/live';
-import { Navigator } from './view3d/navigate';
-const v = liveView();
-document.body.style.margin = '0';
-document.getElementById('root')!.append(v.canvas);
-v.resize(960, 600, 1);
-const nav = new Navigator(v);
-const p = await (await fetch('/first.json')).json();
-v.setOptions({ levelId: 'L0' });
-v.setProject(p);
-nav.set({ position: [-3, 3.2, 9], target: [8, 3.4, -8], fov: 46 });
-Object.assign(window, { v, nav, p });
+import { createRoot } from 'react-dom/client';
+import { desktop } from './store/desktop';
+import { boot, provideThumbnail } from './store/files';
+import { getState, openDialog } from './store/store';
+import { App } from './ui/App';
+import './ui/styles.css';
+import { liveIfAny } from './view3d/live';
+
+void boot().then(async () => {
+  provideThumbnail(async () => liveIfAny()?.snapshot(480, 300) ?? null);
+  createRoot(document.getElementById('root')!).render(<App />);
+  const kept = await desktop.recoverable().catch(() => []);
+  if (kept.length && !getState().dialog) openDialog('recover', kept);
+});
+
+if (import.meta.env.DEV) void import('./dev').then((m) => m.expose());

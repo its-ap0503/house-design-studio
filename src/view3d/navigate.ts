@@ -134,6 +134,24 @@ export class Navigator {
     this.keys.clear();
   }
 
+  /** Ends a glide that is under way. */
+  halt(): void {
+    this.flight = null;
+  }
+
+  /** On foot: walks up to a spot that was pointed at, stopping short of walls. */
+  goTo(at: THREE.Vector3, normal: THREE.Vector3): void {
+    if (this.mode !== 'walk') return;
+    const from = this.live.camera.position;
+    const spot = at.clone().addScaledVector(normal, Math.abs(normal.y) > 0.6 ? 0 : 0.9);
+    const down = this.live.cast(new THREE.Ray(new THREE.Vector3(spot.x, spot.y + 0.4, spot.z), new THREE.Vector3(0, -1, 0)), { max: 8 });
+    this.feet = down ? down.point[1] : this.feet;
+    const to = new THREE.Vector3(spot.x, this.feet + EYE, spot.z);
+    const dir = this.live.camera.getWorldDirection(new THREE.Vector3());
+    const t = to.clone().addScaledVector(dir, this.distance);
+    this.fly({ position: to.toArray() as [number, number, number], target: t.toArray() as [number, number, number] }, Math.min(1.4, 0.35 + from.distanceTo(to) * 0.12), () => this.onLevel(this.feet));
+  }
+
   /** Starts walking at a spot, looking the way the camera already faces. */
   walk(at: THREE.Vector3, floor: number): void {
     const c = this.live.camera;

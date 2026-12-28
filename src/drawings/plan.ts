@@ -40,6 +40,8 @@ export interface PlanOptions {
   units: UnitSystem;
   /** Size of one paper millimetre in model metres: 0.1 at 1:100. */
   mm: number;
+  /** Makes names and figures larger than they print, for reading on a screen. */
+  text?: number;
 }
 
 export interface Drawn {
@@ -170,10 +172,11 @@ export function roomSize(r: LevelGeom['rooms'][number]): [number, number] {
 
 function label(r: LevelGeom['rooms'][number], o: PlanOptions): Prim[] {
   if (!r.room) return [];
-  const { mm, units } = o;
+  const { units, text = 1 } = o;
+  const mm = o.mm * text;
   const [w, d] = roomSize(r);
   const name = r.room.name;
-  const size = `${formatLength(w, units, { bare: true })} × ${formatLength(d, units, { bare: true })}${units === 'metric' ? ' m' : ''}`;
+  const size = units === 'metric' ? `${w.toFixed(2)} × ${d.toFixed(2)} m` : `${formatLength(w, units)} × ${formatLength(d, units)}`;
   const c = r.center;
   const lines: { text: string; size: number; bold?: boolean }[] = [{ text: name, size: 2.3, bold: true }];
   if (o.dimensions && r.area > 1.6) lines.push({ text: size, size: 1.8 });
@@ -189,7 +192,7 @@ function label(r: LevelGeom['rooms'][number], o: PlanOptions): Prim[] {
   const gap = 3.1 * k * mm;
   const keep = room / wide < 0.62 ? lines.slice(0, 1) : lines;
   return keep.map((l, i) => ({
-    k: 'text', at: mad(c, down, (i - (keep.length - 1) / 2) * gap), text: l.text, size: l.size * k, bold: l.bold, angle, align: 'center', base: 'middle',
+    k: 'text', at: mad(c, down, (i - (keep.length - 1) / 2) * gap), text: l.text, size: l.size * k * text, bold: l.bold, angle, align: 'center', base: 'middle',
     pen: pen('label', 0.18, l.bold ? 'ink' : 'soft'), halo: true,
   }));
 }
@@ -230,7 +233,7 @@ const arrow = (at: Vec2, dir: Vec2, size: number, p: Pen): Prim => {
 };
 
 /** A stair as seen on the floor it starts from (`up`), or from the floor it arrives at. */
-function stair(s: Stair, l: StairLayout, up: boolean, mm: number): Prim[] {
+function stair(s: Stair, l: StairLayout, up: boolean, mm: number, text = 1): Prim[] {
   const out: Prim[] = [{ k: 'path', pts: l.footprint, closed: true, fill: { color: 'paper', opacity: 0.85 } }];
   const line = pen('stair', 0.2);
   const cut = up ? CUT + 0.25 : -1;
@@ -248,7 +251,7 @@ function stair(s: Stair, l: StairLayout, up: boolean, mm: number): Prim[] {
     const from = mad(first, norm(sub(path[1]!, first)), up ? s.tread * 0.5 : 0);
     out.push({ k: 'path', pts: [from, ...path.slice(1, -1), mad(last, dir, -0.05)], pen: soft }, arrow(last, dir, 1.9 * mm, soft), { k: 'arc', c: from, r: 0.6 * mm, from: 0, to: Math.PI * 2, pen: soft, fill: { color: 'ink' } });
     const d0 = norm(sub(path[1]!, first));
-    out.push({ k: 'text', at: mad(first, d0, up ? -1.6 * mm : 1.8 * mm), text: up ? 'UP' : 'DN', size: 1.7, angle: readable(angleOf(perp(d0))), align: 'center', base: 'middle', pen: pen('stair', 0.18), halo: true });
+    out.push({ k: 'text', at: mad(first, d0, up ? -1.6 * mm : 1.8 * mm), text: up ? 'UP' : 'DN', size: 1.7 * text, angle: readable(angleOf(perp(d0))), align: 'center', base: 'middle', pen: pen('stair', 0.18), halo: true });
   }
   if (up && l.rise > CUT + 0.6) {
     // Break line where the stair passes through the cutting plane.
@@ -394,7 +397,7 @@ function site(p: Project, o: PlanOptions): Drawn[] {
     { k: 'line', a: mad(near, along, -w), b: mad(near, along, w), pen: edge },
     { k: 'line', a: mad(far, along, -w), b: mad(far, along, w), pen: edge },
     { k: 'line', a: mad(mid(near, far), along, -w), b: mad(mid(near, far), along, w), pen: pen('site', 0.18, 'faint', [5, 3]) },
-    { k: 'text', at: mad(mid(near, far), out, -s.roadWidth * 0.24), text: `ROAD ${formatLength(s.roadWidth, o.units)} WIDE`, size: 2.2, angle: readable(angleOf(along)), align: 'center', base: 'middle', pen: pen('site', 0.18, 'soft') },
+    { k: 'text', at: mad(mid(near, far), out, -s.roadWidth * 0.24), text: `ROAD ${formatLength(s.roadWidth, o.units)} WIDE`, size: 2.2 * (o.text ?? 1), angle: readable(angleOf(along)), align: 'center', base: 'middle', pen: pen('site', 0.18, 'soft') },
   ];
   const sb = s.setbacks;
   const sides = { south: { front: 'south', left: 'west', right: 'east', rear: 'north' }, north: { front: 'north', left: 'east', right: 'west', rear: 'south' }, east: { front: 'east', left: 'south', right: 'north', rear: 'west' }, west: { front: 'west', left: 'north', right: 'south', rear: 'east' } }[s.roadSide];
@@ -404,7 +407,7 @@ function site(p: Project, o: PlanOptions): Drawn[] {
   return [
     { id: null, what: 'site', prims: road },
     { id: null, what: 'site', prims: [{ k: 'path', pts: s.boundary, closed: true, fill: o.rooms === 'finish' ? { material: resolveRef(p, s.ground), color: swatch(material(s.ground, p)), opacity: 0.55 } : o.rooms === 'type' ? { color: '#eef2e8' } : undefined, pen: pen('site', 0.5, 'ink', [8, 1.5, 1, 1.5, 1, 1.5]) }] },
-    { id: null, what: 'site', prims: [{ k: 'path', pts: inner, closed: true, pen: pen('site', 0.18, 'faint', [2.5, 1.5]) }, { k: 'text', at: mad(lerp2(inner[0]!, inner[1]!, 0), { x: 1, y: 0 }, 0.8 * mm), text: 'Building line', size: 1.5, align: 'left', base: 'top', pen: pen('site', 0.18, 'faint') }] },
+    { id: null, what: 'site', prims: [{ k: 'path', pts: inner, closed: true, pen: pen('site', 0.18, 'faint', [2.5, 1.5]) }, { k: 'text', at: mad(lerp2(inner[0]!, inner[1]!, 0), { x: 1, y: 0 }, 0.8 * mm), text: 'Building line', size: 1.5 * (o.text ?? 1), align: 'left', base: 'top', pen: pen('site', 0.18, 'faint') }] },
   ];
 }
 
@@ -441,8 +444,8 @@ export function drawPlan(p: Project, levelId: Id, o: PlanOptions): Drawn[] {
   for (const f of o.footings ? of('footing') : []) out.push({ id: f.id, what: 'footing', prims: footing(f) });
   for (const r of g.rooms) if (!r.room?.hidden) out.push({ id: r.room?.id ?? null, what: 'room', prims: roomPart(p, r, o) });
   const height = order[at]?.height ?? 3;
-  for (const s of under) out.push({ id: null, what: 'void', prims: stair(s, stairLayout(s, s.rise ?? below!.height), false, o.mm) });
-  for (const s of of('stair')) out.push({ id: s.id, what: 'stair', prims: stair(s, stairLayout(s, s.rise ?? height), true, o.mm) });
+  for (const s of under) out.push({ id: null, what: 'void', prims: stair(s, stairLayout(s, s.rise ?? below!.height), false, o.mm, o.text) });
+  for (const s of of('stair')) out.push({ id: s.id, what: 'stair', prims: stair(s, stairLayout(s, s.rise ?? height), true, o.mm, o.text) });
   const items = o.furniture || o.ceiling ? of('item').filter((i) => (itemDef(i.type)?.mount === 'ceiling' ? o.ceiling : o.furniture)).sort((a, b) => itemRank(a) - itemRank(b)) : [];
   for (const i of items) out.push({ id: i.id, what: 'item', prims: item(i) });
   for (const r of of('railing')) out.push({ id: r.id, what: 'railing', prims: railing(r) });

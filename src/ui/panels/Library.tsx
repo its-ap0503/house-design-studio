@@ -42,7 +42,7 @@ function ToolTile({ tool, label, children, tip }: { tool: Tool; label: string; c
   );
 }
 
-const Picture = ({ src }: { src: string }) => <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />;
+const Picture = ({ src }: { src: string }) => <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />;
 
 function Build() {
   const groups = ['Doors', 'Glazed doors', 'Windows', 'Garage doors', 'Openings'] as const;

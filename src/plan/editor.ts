@@ -53,8 +53,10 @@ export class PlanEditor {
     let was = getState();
     this.stop.push(
       useStore.subscribe((s) => {
-        this.changed(s, was);
+        // Set first, because reacting to one change can cause the next.
+        const before = was;
         was = s;
+        this.changed(s, before);
       }),
       onTiles(() => this.redraw()),
     );
@@ -120,6 +122,11 @@ export class PlanEditor {
   /** Pixels per paper millimetre: true to scale up close, but never too small to read. */
   private get px(): number {
     return Math.min(4.4, Math.max(2.5, 1.5 + this.view.scale / 18));
+  }
+
+  /** How much larger names and figures are drawn than on paper, so that they can be read at any zoom. */
+  private get text(): number {
+    return Math.max(1, Math.min(13, 9.6 + this.view.scale / 16) / (2.3 * this.px));
   }
 
   screen(p: Vec2): Vec2 {
@@ -378,7 +385,7 @@ export class PlanEditor {
     const o = s.prefs.plan;
     return {
       rooms: o.look === 'colour' ? 'finish' : 'none', walls: o.look === 'colour' ? 'solid' : 'hatch', furniture: o.furniture, ceiling: o.furniture, dimensions: o.dimensions, labels: o.labels, services: o.services,
-      columns: o.columns, beams: o.columns, footings: o.columns && s.workspace === 'structure', roof: true, site: true, below: o.below, units: s.project.settings.units, mm: this.mm,
+      columns: o.columns, beams: o.columns, footings: o.columns && s.workspace === 'structure', roof: true, site: true, below: o.below, units: s.project.settings.units, mm: this.mm, text: this.text,
     };
   }
 
@@ -391,8 +398,8 @@ export class PlanEditor {
     if (key.every((k, i) => k === this.partsKey[i])) return;
     this.partsKey = key;
     this.parts = drawPlan(s.project, s.levelId, o);
-    if (o.dimensions && s.prefs.plan.look !== 'colour') this.parts.push({ id: null, what: 'dimension', prims: autoDimensions(levelGeom(s.project, s.levelId), o.units, o.mm) });
-    else if (o.dimensions) this.parts.push({ id: null, what: 'dimension', prims: autoDimensions(levelGeom(s.project, s.levelId), o.units, o.mm, { sides: ['south', 'west'], tiers: ['overall'] }) });
+    if (o.dimensions && s.prefs.plan.look !== 'colour') this.parts.push({ id: null, what: 'dimension', prims: autoDimensions(levelGeom(s.project, s.levelId), o.units, o.mm, { text: o.text }) });
+    else if (o.dimensions) this.parts.push({ id: null, what: 'dimension', prims: autoDimensions(levelGeom(s.project, s.levelId), o.units, o.mm, { sides: ['south', 'west'], tiers: ['overall'], text: o.text }) });
   }
 
   private paint(): void {
@@ -473,7 +480,7 @@ export class PlanEditor {
     const { settings } = getState().project;
     g.setTransform(v.ratio, 0, 0, v.ratio, 0, 0);
     g.save();
-    g.translate(v.w - 34, v.h - 38);
+    g.translate(126, v.h - 31);
     g.rotate(rad(settings.north));
     g.strokeStyle = g.fillStyle = look.soft;
     g.lineWidth = 1.2;
@@ -500,7 +507,7 @@ export class PlanEditor {
     const unit = metric ? 1 : 0.3048;
     const size = [0.5, 1, 2, 5, 10, 20, 50, 100].find((s) => s * unit * v.scale > 64) ?? 100;
     const w = size * unit * v.scale;
-    const x = v.w - 66 - w;
+    const x = 158;
     const y = v.h - 24;
     g.fillStyle = look.soft;
     g.strokeStyle = look.soft;

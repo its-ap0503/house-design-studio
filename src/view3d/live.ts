@@ -135,6 +135,8 @@ export class LiveView {
   onStatus: (s: LiveStatus) => void = () => undefined;
   /** Called before every picture, for things that move with the camera. */
   onFrame: (dt: number) => boolean = () => false;
+  /** Called after every picture, for buttons that float beside things in the view. */
+  readonly after = new Set<() => void>();
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: true, stencil: false });
@@ -542,6 +544,7 @@ export class LiveView {
       r.render(this.overlay, this.camera);
       r.outputColorSpace = THREE.LinearSRGBColorSpace;
     }
+    for (const f of this.after) f();
   }
 
   private develop(target: THREE.WebGLRenderTarget | null, o: { light: THREE.Texture; shade: boolean; marks: boolean; photo: number; exposure?: number; plain?: boolean }): void {
@@ -943,3 +946,5 @@ function merge(parts: BuiltPart[]): { geo: THREE.BufferGeometry; ranges: Range[]
 let only: LiveView | null = null;
 /** The app's one live view, made on first use. */
 export const liveView = (): LiveView => (only ??= new LiveView());
+/** The 3D view, but only when something has already asked for it. */
+export const liveIfAny = (): LiveView | null => only;

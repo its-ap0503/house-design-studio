@@ -58,7 +58,8 @@ const tidy = (list: number[], tol: number): number[] => {
 };
 
 /** Dimension chains round the house: door and window positions, wall positions, and the whole length. */
-export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts: { sides?: Side[]; tiers?: ('openings' | 'walls' | 'overall')[]; clear?: Box2 } = {}): Prim[] {
+export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts: { sides?: Side[]; tiers?: ('openings' | 'walls' | 'overall')[]; clear?: Box2; text?: number } = {}): Prim[] {
+  const { text = 1 } = opts;
   const pts = g.footprint.flatMap((r) => r.outer);
   if (!pts.length) return [];
   const b = bounds(pts);
@@ -86,10 +87,10 @@ export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts
     });
     const chain = (list: number[], tier: number): void => {
       const s = tidy(list, 0.04);
-      const off = depth + (6 + tier * 7) * mm;
+      const off = depth + (6 + tier * 7) * mm * text;
       const at = (u: number): Vec2 => (along.x ? { x: u, y: edge } : { x: edge, y: u });
       const sign = dot(perp(along), away) > 0 ? 1 : -1;
-      for (let i = 1; i < s.length; i++) out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { feet: tier === 0 || s.length > 2 || list.length === 2 }));
+      for (let i = 1; i < s.length; i++) out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2 }));
     };
     let tier = 0;
     if (tiers.includes('openings')) {
