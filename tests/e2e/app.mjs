@@ -112,6 +112,22 @@ try {
   await until('the blueprints are saved as PDF', () => made('.pdf').length === 1, 120);
   must(readFileSync(join(files, made('.pdf')[0])).subarray(0, 5).toString() === '%PDF-', 'the PDF is one');
 
+  await first.app.evaluate(({ dialog }, pdf) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] }); }, join(files, made('.pdf')[0]));
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('trace');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await page.locator('.drop').click();
+  await page.locator('.pdf-page img').nth(2).waitFor();
+  await page.waitForTimeout(1000);
+  await shot('pages');
+  await page.locator('.pdf-page').nth(2).click();
+  await until('a page of the PDF lies under the plan', async () => (await page.locator('.status, .statusbar, footer').allTextContents()).join().includes('Click two points'), 30);
+  await page.waitForTimeout(1000);
+  await shot('traced');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+
   await page.keyboard.press('Control+4');
   await page.waitForSelector('.framing-host canvas');
   await page.waitForTimeout(4000);
