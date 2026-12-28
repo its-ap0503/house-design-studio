@@ -12,10 +12,11 @@ import { PLANTS } from './plants';
 import { SEATING } from './seating';
 import { STORAGE } from './storage';
 import { TABLES } from './tables';
+import { VEHICLES } from './vehicles';
 
 export type { ItemDef, ItemGroup, OptionDef, OptionValue, Shape } from './kit';
 
-export const ITEMS: readonly ItemDef[] = [...SEATING, ...TABLES, ...BEDS, ...STORAGE, ...KITCHEN, ...BATH, ...LIGHTING, ...DECOR, ...ELECTRONICS, ...POOJA, ...PLANTS, ...OUTDOOR, ...LEISURE, ...SERVICES];
+export const ITEMS: readonly ItemDef[] = [...SEATING, ...TABLES, ...BEDS, ...STORAGE, ...KITCHEN, ...BATH, ...LIGHTING, ...DECOR, ...ELECTRONICS, ...POOJA, ...PLANTS, ...OUTDOOR, ...LEISURE, ...SERVICES, ...VEHICLES];
 
 const BY_ID = new Map(ITEMS.map((d) => [d.id, d]));
 
