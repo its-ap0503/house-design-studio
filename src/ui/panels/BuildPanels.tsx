@@ -115,6 +115,7 @@ export function OpeningPanel({ ids, opening: o }: { ids: Id[]; opening: Opening 
         <Section title="Curtains, grille and shade" id="opening-dress">
           <SelectRow label="Curtain" value={o.curtain ?? 'none'} options={[['none', 'None'], ['sheer', 'Sheer'], ['drape', 'Full drapes'], ['blind', 'Roller blind'], ['roman', 'Roman blind']]} onChange={(v) => patch('Change curtain', (e) => { e.curtain = v; if (v !== 'none') e.curtainMaterial ??= v === 'sheer' ? 'sheer-white' : 'linen-natural'; })} />
           {o.curtain && o.curtain !== 'none' && <FinishRow id="o.curtain" label="Cloth" value={o.curtainMaterial ?? 'linen-natural'} first={['fabric']} onChange={(v) => patch('Change curtain', (e) => { e.curtainMaterial = v; })} />}
+          {st.type === 'window' && <Toggle label="Can be opened" tip="A large fixed pane gets one part that opens" value={o.opens ?? st.opens > 0} onChange={(v) => patch('Let the window open', (e) => { if (v === openingStyle(e.style).opens > 0) delete e.opens; else e.opens = v; })} />}
           {st.type === 'window' && <Toggle label="Safety grille" value={Boolean(o.grille)} onChange={(v) => patch('Grille', (e) => { e.grille = v; })} />}
           <LengthRow label="Sunshade" value={o.sunshade ?? 0} min={0} max={2} onChange={(v) => patch('Change sunshade', (e) => { if (v) e.sunshade = v; else delete e.sunshade; }, 'shade')} />
         </Section>

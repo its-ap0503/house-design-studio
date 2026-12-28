@@ -87,9 +87,23 @@ The scene format is meant to be shared with a WebGPU backend.
 - `structure.worker.ts` does the work; `src/ui/structure/engine.ts` talks to it and keeps the last result in `useFrame`. `src/view3d/frame.ts` (`frameView()`) draws it: one
   mesh for all members, which the shader moves by three attributes (`moveA` everyday load, `moveB` and `moveC` earthquake).
 
+## Insights
+
+- `src/analysis/insights.ts`: `look(project)` measures the house, its light and its warmth once; `insights(looked, frame?)` works out the rest and the findings. Without a
+  designed frame `guessFrame()` (cost.ts) stands in for its concrete and steel.
+- `measure.ts` is what all others count from: rooms, openings, outside walls and finishes with areas. `cost.ts` has the rates (`RATES`, own ones in `Project.rates`),
+  `light.ts` daylight and sun by rays through `rays.ts`, then `comfort.ts` (cooling, energy code), `sound.ts`, `ease.ts` (ways through, doors, kitchen), `vastu.ts`,
+  `green.ts` (electricity, sun power, water, carbon), `permit.ts` (plot limits), `ideas.ts` (what saves money). Climate and glass figures: `src/catalog/climate.ts`, `glass.ts`.
+- A `Finding` has a topic, a tone (`bad`, `warn`, `info`, `good`), words, the members it is about and often a `Fix`: plain properties to set, made by `applyFix()`. The tests
+  follow every fix that is offered and expect the finding to go away, so a new one is tested by itself.
+- `insights.worker.ts` tells everything but the frame first, then again with the real frame. `src/ui/insights/engine.ts` talks to it and keeps the last answer in
+  `useInsights`. `Insights.tsx` is the screen, `Pages.tsx` its middle, `PlanMap.tsx` the plan with colours, `topics.ts` the list on the left.
+- Colours for amounts are in `colours.ts`: one hue from weak to strong, and more light is always brighter, in both themes.
+
 ## Pitfalls met so far
 
 - `Rng.weighted` takes pairs `[value, weight]`. `sunHours(lat, day)` in that order. `Room` has `roomType`, not `type`.
 - Windows headers define `near` and `far` as macros; `native/main.c` undefines them.
 - Two materials with one id: the second silently won, and kitchens got roof tiles on the floor. `materials.ts` now throws.
 - Rounded furniture options must exist in the catalogue (`tests/unit/library.test.ts` checks them).
+- Vite keeps a time mark on files changed while it runs, so a script that imports such a module in the page gets a second copy of it with its own state. Start `npm run dev` anew first.
