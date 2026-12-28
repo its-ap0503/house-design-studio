@@ -6,7 +6,7 @@ import { GROUND_USES } from '@/build/support';
 import { mixHex } from '@/catalog/colour';
 import { itemDef } from '@/catalog/items';
 import { material } from '@/catalog/materials';
-import { openShare, openingMaterials, openingStyle, opensFrom } from '@/catalog/openings';
+import { openShare, openingStyle, opensFrom } from '@/catalog/openings';
 import { isBedroom } from '@/catalog/rooms';
 import type { LevelGeom, RoomGeom } from '@/geometry/level';
 import { type Box2, bounds, innerPoint, offsetRegions, pointInRegion, region, ringArea, subtract } from '@/geometry/polygon';
@@ -699,7 +699,8 @@ function openingSheet(built: Built, kinds: readonly OpeningKind[], a: Box2, t: n
   const parts: Placed[] = [];
   const prims: Prim[] = [];
   const W = a.maxX - a.minX;
-  const facts = 17 * t;
+  const special = list.some((k) => openingStyle(k.sample.style).glazed && k.materials.glass !== 'glass');
+  const facts = (special ? 20 : 17) * t;
   const top = (o: OpeningKind['sample']): number => o.height + (o.type === 'window' ? o.sill : 0) + 0.1;
   /** Cards one after the other in rows, each as wide as it needs. */
   const lay = (mm: number): { x: number; y: number; w: number }[] | null => {
@@ -739,10 +740,11 @@ function openingSheet(built: Built, kinds: readonly OpeningKind[], a: Box2, t: n
     const foot = y + facts + 4;
     parts.push({ prims: drawOpening(built, o, mm, t, units), mm, at: { x: c, y: foot } });
     const st = openingStyle(o.style);
-    const m = openingMaterials(o);
+    const m = k.materials;
     const lines = [
       `${formatLength(o.width, units)} × ${formatLength(o.height, units)}${o.type === 'window' ? `, sill at ${formatLength(o.sill, units)}` : ''}`,
       `${o.type === 'door' && !st.glazed ? 'Leaf' : 'Frame'}: ${nameOf(project, o.type === 'door' && !st.glazed ? m.panel : m.frame)}`,
+      ...(st.glazed && m.glass !== 'glass' ? [`Glass: ${nameOf(project, m.glass)}`] : []),
       `${k.ids.length} ${k.ids.length === 1 ? 'piece' : 'pieces'}${o.type !== 'window' ? '' : !openShare(o) ? ', fixed' : opensFrom(o) > o.sill ? `, opens above ${formatLength(opensFrom(o), units)}` : ''}${o.grille ? ', with safety grille' : ''}`,
     ];
     const lx = x + 4;

@@ -288,6 +288,29 @@ export function openingSides(geom: LevelGeom, g: WallGeom, o: Opening): { left: 
   return { left: look(1), right: look(-1) };
 }
 
+/** Which side of an opening is outdoors, and what it is made of: in outside walls it follows the facade unless it has finishes of its own. */
+export function openingLook(project: Project, geom: LevelGeom, o: Opening): { outside: 1 | -1 | 0; materials: Record<string, MaterialRef> } {
+  const g = geom.walls.get(o.wallId);
+  const sides = g ? openingSides(geom, g, o) : { left: '', right: '' };
+  const isOut = (id: string): boolean => id === 'outside' || roomAt(geom, id)?.open === 'sky';
+  const outside = isOut(sides.right) && !isOut(sides.left) ? 1 : isOut(sides.left) && !isOut(sides.right) ? -1 : 0;
+  const materials = openingMaterials(o);
+  if (outside !== 0) {
+    const st = openingStyle(o.style);
+    if (st.type === 'window' || st.group === 'Glazed doors') {
+      materials.frame = o.frame ?? project.facade.frame;
+      materials.panel = o.panel ?? o.frame ?? project.facade.frame;
+      materials.glass = o.glass ?? project.facade.glass;
+    } else if (st.group === 'Doors') {
+      materials.frame = o.frame ?? project.facade.door;
+      materials.panel = o.panel ?? project.facade.door;
+    }
+    materials.shade = project.facade.trim;
+  }
+  for (const k of Object.keys(materials)) materials[k] = resolveRef(project, materials[k]!);
+  return { outside, materials };
+}
+
 function buildOpenings(ctx: HouseContext, index: number): Chunk[] {
   const { project } = ctx;
   const geom = ctx.geoms[index]!;
@@ -297,25 +320,9 @@ function buildOpenings(ctx: HouseContext, index: number): Chunk[] {
     if (g.wall.hidden) continue;
     for (const o of g.openings) {
       if (o.hidden) continue;
-      const sides = openingSides(geom, g, o);
-      const isOut = (id: string) => id === 'outside' || roomAt(geom, id)?.open === 'sky';
-      const outside = isOut(sides.right) && !isOut(sides.left) ? 1 : isOut(sides.left) && !isOut(sides.right) ? -1 : 0;
+      const { outside, materials: mats } = openingLook(project, geom, o);
       const b = new MeshBuilder('frame');
       buildOpening(b, o, { thickness: g.wall.thickness, outside, ceiling: geom.clearHeight });
-      const mats = openingMaterials(o);
-      if (outside !== 0) {
-        const st = openingStyle(o.style);
-        if (st.type === 'window' || st.group === 'Glazed doors') {
-          mats.frame = o.frame ?? project.facade.frame;
-          mats.panel = o.panel ?? o.frame ?? project.facade.frame;
-          mats.glass = o.glass ?? project.facade.glass;
-        } else if (st.group === 'Doors') {
-          mats.frame = o.frame ?? project.facade.door;
-          mats.panel = o.panel ?? project.facade.door;
-        }
-        mats.shade = project.facade.trim;
-      }
-      for (const k of Object.keys(mats)) mats[k] = resolveRef(project, mats[k]!);
       const set = new PartSet(level.id);
       const c = mad(g.wall.a, g.dir, o.t);
       const angle = Math.atan2(g.dir.y, g.dir.x);

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { FlipHorizontal2, FlipVertical2, Scissors } from 'lucide-react';
+import { openingLook } from '@/build/house';
 import { stairLayout } from '@/build/stairs';
 import { ASSEMBLIES, assembly, assemblyThickness, uValue } from '@/catalog/assemblies';
-import { OPENING_STYLES, openingMaterials, openingStyle } from '@/catalog/openings';
+import { OPENING_STYLES, openingStyle } from '@/catalog/openings';
 import { SERVICES } from '@/drawings/services';
-import { clearHeightOf } from '@/geometry/level';
+import { clearHeightOf, levelGeom } from '@/geometry/level';
 import { ringArea } from '@/geometry/polygon';
 import { dist, mad, norm, sub } from '@/geometry/vec';
 import { ROOF_LABELS, SLAB_DEFAULTS, STAIR_LABELS, entityName } from '@/model/create';
@@ -71,7 +72,7 @@ export function OpeningPanel({ ids, opening: o }: { ids: Id[]; opening: Opening 
   const patch = usePatch(ids, 'opening');
   const wall = get(project, o.wallId, 'wall');
   const length = wall ? dist(wall.a, wall.b) : 0;
-  const m = openingMaterials(o);
+  const m = openingLook(project, levelGeom(project, o.levelId), o).materials;
   const st = openingStyle(o.style);
   const place = (t: number): void => {
     if (wall && !openingFits(project, wall, t, o.width, o.id)) return toast('It does not fit there.');

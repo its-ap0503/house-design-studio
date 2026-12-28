@@ -10,9 +10,10 @@
 | `npm run typecheck`, `npm test` | must both pass before a push |
 | `npm run test:pictures` | compares pictures of the processor and the graphics card, and strips with whole ones, in Edge |
 | `npx vitest run tests/unit/roof.test.ts` | one test file; run only what failed while fixing |
-| `npm run designs` | draws up the design library again (about 2 minutes) into `src/data/designs.json` |
+| `npm run designs` | draws up the design library again (about 7 minutes) into `src/data/designs.json` |
 | `npm run pictures` | renders the pictures that ship with the app; can be stopped and started again |
 | `npm run build`, then `node tests/e2e/app.mjs` | uses the real app from start to end, about 2 minutes; on Linux under `xvfb-run -a` |
+| `node tests/e2e/portable.mjs <exe> <folder>` | starts a packed app with the first `.house` file of a folder and looks at its window |
 | `npm run dist` | Windows installer and portable version in `release/`; works on Windows and Linux |
 | `npm run dist:dir` | only the folder with the packed app, which is quicker |
 | `npm run icons`, `npm run licences` | after a change to the drawings in `build/`, or to the packages |

@@ -133,7 +133,7 @@ A room without light of its own borrows a little of the sky (`MaterialShop.light
 
 ## Homes of the library
 
-- `npm run designs` (about 10 minutes) tries recipes for every home until one works: `faults` in `design/check.ts` looks at the plan, `warnings` asks the app's own report. Only a little too
+- `npm run designs` (about 7 minutes) tries recipes for every home until one works: `faults` in `design/check.ts` looks at the plan, `warnings` asks the app's own report. Only a little too
   much sun is let through; `cool: true` in a recipe means that glass against the sun helps. Homes that already pass keep their recipe, so only changed ones need new pictures.
 - `makeDesign` builds outside walls of aerated block and insulates flat roofs. New walls drawn by hand are brick (`WALL_DEFAULTS`).
 - Large fixed panes with `opens` are shut up to 1 m and have casements above (`opensFrom`, `openShare` in `catalog/openings.ts`).

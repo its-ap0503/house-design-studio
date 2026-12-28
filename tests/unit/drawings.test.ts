@@ -77,6 +77,10 @@ describe('marks and files', () => {
       const o = project.entities[id]!;
       expect(o.kind === 'opening' && Math.abs(o.width - k.sample.width) < 0.01).toBe(true);
     }
+    // The sheet names what is really built: parts in the drawing and in the house are of one material.
+    for (const k of kinds) for (const c of built.chunks) for (const i of c.instances) if (i.entityId === k.sample.id && i.cls === 'opening') {
+      for (const q of i.parts) if (k.materials[q.slot]) expect(i.materials[q.slot], `${k.mark} ${q.slot}`).toBe(k.materials[q.slot]);
+    }
   });
 
   it('writes pictures into an SVG file', () => {
