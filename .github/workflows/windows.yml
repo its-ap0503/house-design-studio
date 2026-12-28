@@ -1,6 +1,12 @@
 # Packs the app on a real Windows machine, installs it there and uses it. Started by hand: Actions, Windows, Run workflow.
 name: Windows
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      quick:
+        description: Only pack the folder and open files with it
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,9 +24,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+        if: ${{ !inputs.quick }}
       - run: npm test
+        if: ${{ !inputs.quick }}
       - run: npm run dist
+        if: ${{ !inputs.quick }}
+      - run: npm run dist:dir
+        if: inputs.quick
       - name: Install
+        if: ${{ !inputs.quick }}
         shell: pwsh
         run: |
           $setup = Get-ChildItem release -Filter '*Setup*.exe' | Select-Object -First 1
@@ -29,14 +41,30 @@ jobs:
           if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; exit 1 }
           "APP=$exe" >> $env:GITHUB_ENV
           Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | ForEach-Object FullName
+      - name: Open files as Explorer does
+        shell: pwsh
+        run: |
+          if (-not $env:APP) { $env:APP = (Resolve-Path 'release/win-unpacked/House Design Studio.exe').Path }
+          npx tsx --tsconfig tsconfig.json scripts/samples.mts out/samples m020 d010
+          ./tests/e2e/open.ps1 $env:APP out/samples
       - name: Use the installed app
+        if: ${{ !inputs.quick && !cancelled() }}
         run: node tests/e2e/app.mjs "$APP"
+      - name: Show the pictures in the log
+        if: always()
+        run: |
+          for f in test-results/app/*.png; do
+            magick "$f" -resize 900x -quality 55 small.jpg
+            echo "PICTURE $(basename "$f")"; base64 -w 4000 small.jpg; echo "END"
+          done
       - name: Clean pictures
+        if: ${{ !inputs.quick }}
         shell: pwsh
         run: |
           $tool = "$env:LOCALAPPDATA\Programs\House Design Studio\resources\oidn\bin\oidnDenoise.exe"
           & $tool --version; if ($LASTEXITCODE -ne 0) { & $tool --help | Select-Object -First 5 }
       - name: Remove
+        if: ${{ !inputs.quick }}
         shell: pwsh
         run: |
           $folder = "$env:LOCALAPPDATA\Programs\House Design Studio"
@@ -50,6 +78,7 @@ jobs:
           path: test-results/app
           retention-days: 5
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.quick }}
         with:
           name: installer
           path: release/*.exe
