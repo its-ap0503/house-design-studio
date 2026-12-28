@@ -46,7 +46,7 @@
 The live view (three.js, WebGL 2) takes its indirect light from grids of light probes that the path tracer works out in WebAssembly workers, room by room. When the
 camera rests, a path-traced photo fades in over it. `autoLook` develops outside views `punchy` +0.6 stops and inside views `natural` +0.2; `settings.look` can fix one look.
 After a jump the old picture is held until the new one has been metered, and the light of another project is dropped (`MaterialShop.forget`).
-A room without light of its own borrows a little of the sky (`MaterialShop.light`).
+A room without light of its own borrows a little of the sky without its blue (`lend` in `materials.ts`).
 
 ## Pictures
 

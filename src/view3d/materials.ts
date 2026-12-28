@@ -38,7 +38,10 @@ uniform float thin;
 uniform highp sampler3D lightGrid;
 uniform vec3 gridMin, gridSize, gridDims;
 uniform vec3 boxMin, boxMax, boxEye;
-uniform float ambient;
+uniform float ambient, borrowed;
+
+/* Light from outside. In a room whose own light is not known yet it loses the blue of the sky, as pale walls and lamps would see to. */
+vec3 lend(vec3 c) { return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.86), borrowed) * ambient; }
 
 float lobe(vec4 c, vec3 n) {
   float r0 = max(c.x * 0.282095, 1e-6);
@@ -121,12 +124,12 @@ vec3 worldN = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix);
     irradiance = mix(irradiance, gridLight(vAt, -worldN), thin * 0.5);
   #endif
 #elif defined(USE_ENVMAP)
-  irradiance += getIBLIrradiance(geometryNormal) * ambient;
+  irradiance += lend(getIBLIrradiance(geometryNormal));
 #endif
 #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
-  radiance += roomReflection(geometryViewDir, geometryNormal, material.roughness) * ambient;
+  radiance += lend(roomReflection(geometryViewDir, geometryNormal, material.roughness));
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance += roomReflection(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness) * ambient;
+    clearcoatRadiance += lend(roomReflection(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness));
   #endif
 #endif
 `;
@@ -219,7 +222,7 @@ export class MaterialShop {
       mapColour: { value: this.blank as THREE.Texture }, mapDetail: { value: this.blank as THREE.Texture },
       relief: { value: water ? 0.35 : 1 }, thin: { value: m.pattern === 'leaf' ? 0.4 : (m.transmission ?? 0) },
       lightGrid: { value: this.noGrid }, gridMin: { value: new THREE.Vector3() }, gridSize: { value: new THREE.Vector3(1, 1, 1) }, gridDims: { value: new THREE.Vector3(1, 1, 1) },
-      boxMin: { value: new THREE.Vector3() }, boxMax: { value: new THREE.Vector3() }, boxEye: { value: new THREE.Vector3() }, ambient: { value: 1 },
+      boxMin: { value: new THREE.Vector3() }, boxMax: { value: new THREE.Vector3() }, boxEye: { value: new THREE.Vector3() }, ambient: { value: 1 }, borrowed: { value: 0 },
     };
     p.userData.uniforms = uniforms;
     p.onBeforeCompile = (s) => {
@@ -331,7 +334,9 @@ export class MaterialShop {
     delete defs.HDS_BOX;
     p.envMap = r?.env ?? out?.env ?? null;
     // A room whose surroundings have not been worked out yet gets a little of the sky.
-    (u.ambient as { value: number }).value = p.room !== '' && !this.rooms.get(p.room)?.env ? 0.06 : 1;
+    const lent = p.room !== '' && !this.rooms.get(p.room)?.env;
+    (u.ambient as { value: number }).value = lent ? 0.06 : 1;
+    (u.borrowed as { value: number }).value = lent ? 1 : 0;
     // The grid around the house knows nothing about the inside of a room.
     if (r?.volume && (r !== out || p.room === '')) {
       defs.HDS_GRID = '';

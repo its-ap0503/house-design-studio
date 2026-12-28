@@ -68,7 +68,6 @@ Release with all pictures, tried once more on Windows, then on the owner's PC.
   no way yet to move a view on its sheet.
 - Structure: beams in one line may still have different depths, and columns can stand a hand's breadth out of line with each other; evening both out would make building easier.
 - `itemFinishes` checks the catalogue default instead of the item's option for moulded wall panels.
-- The walk view without photo quality looks a little dim and green.
 - A change of window glass seen from indoors has never been looked at in photo quality.
 - The bar with views in the design sheet wraps to two rows for big houses.
 - Terraces on top of a house could get a stair head room.
