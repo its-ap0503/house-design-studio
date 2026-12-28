@@ -5,6 +5,7 @@ import {
   type Region, bounds, ccw, innerPoint, intersect, offsetRegions, orientedRect, pointInRegion, rectRing, region, simplifyRing, subtract, unionRegions, unionRings,
 } from '@/geometry/polygon';
 import { add, clamp, cross, dist, dot, fromAngle, mad, mul, norm, perp, rad, sub } from '@/geometry/vec';
+import { edgeDepth } from '@/structure/footings';
 import type {
   Beam, Column, Entity, Footing, Id, Item, Level, MaterialRef, Opening, Project, Railing, Roof, Room, Slab, Stair, Vec2, Vec3,
 } from '@/model/types';
@@ -949,7 +950,7 @@ function buildFooting(e: Footing): Chunk {
       for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.cylinder(dx! * e.width * 0.3, y0 - 4, dz! * e.length * 0.3, 0.2, 4, { seg: 20 });
       g.box(0, y0, 0, e.width, e.depth, e.length);
     } else if (e.shape === 'pad') {
-      const edge = Math.max(0.15, e.depth * 0.45);
+      const edge = edgeDepth(e.depth);
       g.box(0, y0 - 0.075, 0, e.width + 0.15, 0.075, e.length + 0.15);
       g.box(0, y0, 0, e.width, edge, e.length);
       const w = e.width / 2;

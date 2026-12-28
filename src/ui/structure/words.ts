@@ -1,13 +1,12 @@
 import type { Level, UnitSystem } from '@/model/types';
-import { formatLength } from '@/model/units';
+import { formatLength, formatSmall } from '@/model/units';
 import type { AnyDesign, StructureResult } from '@/structure/analyse';
 
-/** Millimetres, or inches where those are used. */
-export const small = (m: number, units: UnitSystem): string => (units === 'imperial' ? `${Math.round((m / 0.0254) * 2) / 2} in` : `${Math.round(m * 1000)} mm`);
+export const small = formatSmall;
 
 /** Size of a member in a few characters. */
 export function sizeText(d: AnyDesign, units: UnitSystem): string {
-  const n = (m: number): string => (units === 'imperial' ? `${Math.round((m / 0.0254) * 2) / 2}″` : String(Math.round(m * 1000)));
+  const n = (m: number): string => formatSmall(m, units, { bare: true });
   if (d.kind === 'slab') return small(d.thickness, units);
   if (d.kind === 'footing') return `${formatLength(d.width, units, { bare: true })} × ${formatLength(d.length, units)}`;
   if (d.section) return d.section;

@@ -82,8 +82,8 @@ export interface JointNeed {
   my: number;
 }
 
-/** Designs a concrete column. `atLeast` is the steel of the column above, which runs on into this one, `usual` the everyday load. */
-export function designColumn(code: Code, fc: number, fy: number, ductile: boolean, quake: boolean, m: Member, forces: readonly ColumnForce[], joint: JointNeed, beamPull: number, atLeast: number, usual: number): ColumnDesign {
+/** Designs a concrete column. `above` are the bars of the column on top of it when it has the same size, `atLeast` their area, `usual` the everyday load. */
+export function designColumn(code: Code, fc: number, fy: number, ductile: boolean, quake: boolean, m: Member, forces: readonly ColumnForce[], joint: JointNeed, beamPull: number, atLeast: number, usual: number, above?: ColumnBars): ColumnDesign {
   const e = m.entity as Column;
   const shape = e.shape === 'round' ? 'round' : 'rect';
   const w = e.width;
@@ -124,27 +124,28 @@ export function designColumn(code: Code, fc: number, fy: number, ductile: boolea
   };
   const choices = columnChoices(shape, w, h, Math.max(code.steel.columnMin, (atLeast / area) * 0.999), code.steel.columnMax);
   const own = e.rebar?.main;
-  let bars: ColumnBars = own ? barsOf(shape, w, h, own) : (choices[choices.length - 1] ?? { count: 4, dia: 12, across: 2, along: 2 });
-  let found = judge(bars);
-  let first = holds(bars);
-  if (!own) {
-    // Steel only helps upwards, so the lightest set that works is found by halving.
+  /** The lightest set of a list that works. Steel only helps upwards, so it is found by halving. */
+  const lightestOf = (list: readonly ColumnBars[]): ColumnBars | null => {
+    const works = (c: ColumnBars): boolean => judge(c).use <= 0.98 && holds(c) <= 1;
     let lo = 0;
-    let hi = choices.length - 1;
-    let ok = found.use <= 0.98 && first <= 1;
-    if (ok) {
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        const j = judge(choices[mid]!);
-        if (j.use <= 0.98 && holds(choices[mid]!) <= 1) hi = mid;
-        else lo = mid + 1;
-      }
-      bars = choices[hi]!;
-      found = judge(bars);
-      first = holds(bars);
-      ok = found.use <= 1;
+    let hi = list.length - 1;
+    if (hi < 0 || !works(list[hi]!)) return null;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (works(list[mid]!)) hi = mid;
+      else lo = mid + 1;
     }
+    return list[hi]!;
+  };
+  let bars: ColumnBars = own ? barsOf(shape, w, h, own) : (choices[choices.length - 1] ?? { count: 4, dia: 12, across: 2, along: 2 });
+  if (!own) {
+    const best = lightestOf(choices);
+    // Bars that stand right under those of the storey above are far easier to join, which is worth a little more steel.
+    const same = above && best ? lightestOf(choices.filter((c) => c.count === above.count && c.across === above.across && c.along === above.along && c.dia >= above.dia)) : null;
+    bars = same && barArea(same.dia, same.count) <= barArea(best!.dia, best!.count) * 1.35 ? same : (best ?? bars);
   }
+  const found = judge(bars);
+  const first = holds(bars);
   const steel = barArea(bars.dia, bars.count);
   const tooSmall = found.use > 1 || first > 1.1;
 
@@ -173,7 +174,7 @@ export function designColumn(code: Code, fc: number, fy: number, ductile: boolea
     }
   }
   ends = Math.max(0.075, ends);
-  const zone = strict ? Math.max(face, clear / 6, 0.45) : Math.max(face, 0.45);
+  const zone = Math.ceil((strict ? Math.max(face, clear / 6, 0.45) : Math.max(face, 0.45)) / 0.05 - 1e-6) * 0.05;
   const checks: Check[] = [
     { title: 'Load and bending together', use: found.use, acts: `${kN(found.worst.load)} with ${kNm(found.worst.mx)} and ${kNm(found.worst.my)}`, takes: `${(found.use > 0 ? 100 / found.use : 999).toFixed(0)} % of that`, from: found.worst.from },
     { title: 'Squeezed by the load alone', use: Math.max(...forces.map((f) => f.load)) / code.squash(fc, fy, area - steel, steel), acts: kN(Math.max(...forces.map((f) => f.load))), takes: kN(code.squash(fc, fy, area - steel, steel)) },

@@ -11,7 +11,8 @@ import { LOOKS } from '@/drawings/canvas';
 import { sheetDxf } from '@/drawings/dxf';
 import { layerOf } from '@/drawings/layers';
 import { pdfFile } from '@/drawings/pdf';
-import { PAPER, type Sheet, drawSheet, scaleText, scalesOf, sheetBounds, sheetSet } from '@/drawings/sheets';
+import { PAPER, scaleText, scalesOf } from '@/drawings/paper';
+import { type Sheet, drawSheet, sheetBounds, sheetSet } from '@/drawings/sheets';
 import { sheetSvg } from '@/drawings/svg';
 import type { Project } from '@/model/types';
 

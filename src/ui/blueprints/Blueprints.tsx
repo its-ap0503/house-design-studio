@@ -1,12 +1,14 @@
-import { ChevronLeft, ChevronRight, Ellipsis, FileDown, Maximize, Minus, Pencil, Plus, Printer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Ellipsis, FileDown, Maximize, Minus, Pencil, Plus, Printer, WandSparkles } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { PressFile } from '@/drawings/press.worker';
-import { PAPER, type Sheet, type SheetGroup, type SheetInfo, scaleText, scalesOf } from '@/drawings/sheets';
+import { PAPER, scaleText, scalesOf } from '@/drawings/paper';
+import type { Sheet, SheetGroup, SheetInfo } from '@/drawings/sheets';
 import type { SheetSettings } from '@/model/types';
 import { desktop, isDesktop } from '@/store/desktop';
 import { edit, getState, setState, toast, useStore } from '@/store/store';
 import { plural } from '../fields';
 import { Button, IconButton, Row, Section, Seg, Select, Text, Toggle, useMenu } from '../kit';
+import { setOutNow } from '../structure/engine';
 import { leaveTable, print, setTable, show, stopJob, usePress } from './press';
 import { SheetView, paintSheet, sheetPng } from './view';
 
@@ -62,6 +64,13 @@ function List() {
             })}
           </section>
         ))}
+        {list.length > 0 && !groups.some(([name]) => name === 'Structure') && (
+          <section className="set-more">
+            <h3>Structure</h3>
+            <p>Beam and column plans, schedules and the list of steel bars come with a frame. The app can work one out for you.</p>
+            <Button wide icon={<WandSparkles size={15} />} onClick={() => void setOutNow()}>Set out the structure</Button>
+          </section>
+        )}
       </div>
     </aside>
   );

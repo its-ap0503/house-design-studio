@@ -8,6 +8,9 @@ import type { FrameModel, Member } from './model';
 import { type Mesh, pickMesh } from './slabs';
 import type { FrameResult } from './solve';
 
+/** Pads slope down from the column. This is how thick they still are at their edges, m. */
+export const edgeDepth = (depth: number): number => Math.min(depth, Math.max(0.15, Math.round((depth * 0.45) / 0.05) * 0.05));
+
 /** What a column hands to its footing. */
 export interface FootForce {
   /** kN, down positive. */

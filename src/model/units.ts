@@ -12,6 +12,12 @@ export function formatLength(m: number, units: UnitSystem = 'metric', opts: { ba
   return opts.bare ? s : `${s} m`;
 }
 
+/** Sizes of parts in millimetres, or in inches where those are used. */
+export function formatSmall(m: number, units: UnitSystem = 'metric', opts: { bare?: boolean } = {}): string {
+  if (units === 'imperial') return `${Math.round((m / IN) * 2) / 2}${opts.bare ? '″' : ' in'}`;
+  return `${Math.round(m * 1000)}${opts.bare ? '' : ' mm'}`;
+}
+
 export function feetInches(m: number): string {
   const sign = m < 0 ? '-' : '';
   let halves = Math.round((Math.abs(m) / IN) * 2);

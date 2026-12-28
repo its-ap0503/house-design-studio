@@ -21,6 +21,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Structure: one press sets out columns, beams, slabs and footings along the walls and makes each strong enough (IS, ACI or Eurocode, concrete or steel frame, 3D frame
   solver, earthquake and wind). Structure screen with strength colours, bending, movement, bars in 3D, every check in words, settings and quantities. Of the 1,060 designs
   1,056 hold everywhere; h111 and h312 have one beam at 101 to 102 %, h296 one slab that is too thin, and h078 sways a little too far.
+- Structural sheets in the blueprints: notes, columns and footings, framing and slab bars of every floor with grid lines, schedules, typical details, bars to cut and bend with weights.
 
 ## In progress
 
@@ -31,12 +32,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 3. **Interiors with the grey tile floor** were rendered before 28 December 17:30 UTC with roof tiles instead of the porcelain tile (`tile-grey`, styles in lines 102, 111 and 138 of
    `src/catalog/styles.ts`). Render those pictures again.
 
-## Now: structural sheets
-
-S sheets in `src/drawings/sheets.ts`: notes, footing and column plan, framing plan of every floor, slab bars, schedules of columns, beams and footings, details, bar
-bending schedule. Bars and names come from `src/structure/rebar.ts` and `marks.ts`.
-
-## Then: insights
+## Now: insights
 
 Areas (carpet, built-up, FAR, coverage, setbacks), daylight factor and lux with the path tracer, U-values and cooling load, ventilation, acoustics, clearances, stairs and
 accessibility, vastu, solar and rainwater, cost with editable rates (`Project.rates`), embodied carbon. Each finding says how to fix it and can jump to the place.
@@ -54,8 +50,9 @@ portable), first-run tour, user guide, third-party licences, end-to-end tests of
 
 ## Small things noted
 
-- Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts); S sheets come with the structure tools;
+- Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts);
   no way yet to move a view on its sheet.
+- Structure: beams in one line may still have different depths, and columns can stand a hand's breadth out of line with each other; evening both out would make building easier.
 - `itemFinishes` checks the catalogue default instead of the item's option for moulded wall panels.
 - The road is too light on the dark plan. The walk view without photo quality looks a little dim and green.
 - A change of window glass seen from indoors has never been looked at in photo quality.

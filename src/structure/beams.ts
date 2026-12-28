@@ -63,10 +63,20 @@ export interface BeamDesign {
   forces: Envelope;
   /** Bending strength over the start, over the end and in the middle, kNm. */
   strength: { hogStart: number; hogEnd: number; sag: number };
+  /** Beams of the same size and with the same bars that go on in line, before the start and after the end. */
+  on: [string | null, string | null];
   /** Steel section, when it is one. */
   section?: string;
   /** Too small whatever bars go in. */
   tooSmall: boolean;
+}
+
+/** Bars that a beam shares with those next to it. `start` and `end` are the ones over the supports, on top of those that run through. */
+export interface SharedBars {
+  bottom: BarSet;
+  top: BarSet;
+  start?: BarSet | null;
+  end?: BarSet | null;
 }
 
 const n1 = (x: number): string => x.toFixed(Math.abs(x) < 10 ? 1 : 0);
@@ -174,7 +184,7 @@ const DIAS = [12, 16, 20, 25, 32];
 export const setText = (b: BarSet): string => `${b.count} × ${b.dia} mm`;
 
 /** Designs a concrete beam: bars, ties and every check. */
-export function designBeam(code: Code, fc: number, fy: number, ductile: boolean, quake: boolean, m: Member, env: Envelope & { ruled: { sag: string; hog: string; shear: string } }, halves: [number, number]): BeamDesign {
+export function designBeam(code: Code, fc: number, fy: number, ductile: boolean, quake: boolean, m: Member, env: Envelope & { ruled: { sag: string; hog: string; shear: string } }, halves: [number, number], shared?: SharedBars): BeamDesign {
   const e = m.entity as Beam;
   const { width: b, depth: D } = e;
   const L = m.length;
@@ -204,15 +214,15 @@ export function designBeam(code: Code, fc: number, fy: number, ductile: boolean,
   let end: BarSet | null = null;
   let strength = { hogStart: 0, hogEnd: 0, sag: 0 };
   for (let round = 0; round < 3; round++) {
-    bottom = own?.main ?? pickBars(bottomNeed, b, DIAS) ?? { count: perRow(b, 25) * 2, dia: 25 };
-    top = own?.top ?? pickBars(topNeed, b, DIAS, 2) ?? { count: perRow(b, 25), dia: 25 };
+    bottom = own?.main ?? shared?.bottom ?? pickBars(bottomNeed, b, DIAS) ?? { count: perRow(b, 25) * 2, dia: 25 };
+    top = own?.top ?? shared?.top ?? pickBars(topNeed, b, DIAS, 2) ?? { count: perRow(b, 25), dia: 25 };
     const extra = (area: number): BarSet | null => {
       const more = area - barArea(top.dia, top.count);
       if (more <= area * 0.02 || own?.top) return null;
       return pickBars(more, b, DIAS.filter((x) => Math.abs(DIAS.indexOf(x) - DIAS.indexOf(top.dia)) <= 1), 1, top.count) ?? { count: Math.max(1, perRow(b, 25) * 2 - top.count), dia: 25 };
     };
-    start = extra(Math.max(nStart.tension, least));
-    end = extra(Math.max(nEnd.tension, least));
+    start = shared?.start !== undefined ? shared.start : extra(Math.max(nStart.tension, least));
+    end = shared?.end !== undefined ? shared.end : extra(Math.max(nEnd.tension, least));
     // With the bars known, their real depth is known, and so is the real strength.
     const topAt = (x: BarSet | null): { a: number; d: number } => ({ a: barArea(top.dia, top.count) + (x ? barArea(x.dia, x.count) : 0), d: reach(b, D, top.count + (x?.count ?? 0), Math.max(top.dia, x?.dia ?? 0)) });
     const under = barArea(bottom.dia, bottom.count);
@@ -282,7 +292,7 @@ export function designBeam(code: Code, fc: number, fy: number, ductile: boolean,
   checks.push({ title: 'Stiff enough not to sag', use: ratio / limit, acts: `span is ${ratio.toFixed(1)} × depth`, takes: `up to ${limit.toFixed(1)} × depth` });
   const side = D > 0.75 ? { count: 2 * Math.ceil((D - 0.35) / 0.3), dia: 10 } : null;
   return {
-    id: m.id, kind: 'beam', floor: m.floor, width: b, depth: D, length: L, clear, bottom, top, start, end, side, ties, checks, strength, tooSmall,
+    id: m.id, kind: 'beam', floor: m.floor, width: b, depth: D, length: L, clear, bottom, top, start, end, side, ties, checks, strength, on: [null, null], tooSmall,
     use: Math.max(...checks.map((c) => c.use), tooSmall ? 1.01 : 0),
     forces: { s: env.s, sag: env.sag, hog: env.hog, shear: env.shear, usual: env.usual, sink: env.sink },
   };

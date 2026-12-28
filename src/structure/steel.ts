@@ -41,7 +41,7 @@ export function designSteelBeam(code: Code, m: Member, env: Envelope & { ruled: 
   const use = Math.max(...checks.map((c) => c.use));
   return {
     id: m.id, kind: 'beam', floor: m.floor, width: e.width, depth: e.depth, length: L, clear: L, bottom: none, top: none, start: null, end: null, side: null, ties: { dia: 0, legs: 0, ends: 0, middle: 0, zone: 0 },
-    checks, strength: { hogStart: bowed, hogEnd: bowed, sag: full }, tooSmall: use > 1, use, section: s.name, forces: { s: env.s, sag: env.sag, hog: env.hog, shear: env.shear, usual: env.usual, sink: env.sink },
+    checks, strength: { hogStart: bowed, hogEnd: bowed, sag: full }, on: [null, null], tooSmall: use > 1, use, section: s.name, forces: { s: env.s, sag: env.sag, hog: env.hog, shear: env.shear, usual: env.usual, sink: env.sink },
   };
 }
 

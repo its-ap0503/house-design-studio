@@ -61,7 +61,11 @@ The scene format is meant to be shared with a WebGPU backend.
   They take `Built`, which is what `HouseBuilder.build` gives. `marks.ts` numbers doors and windows (D1, W1).
 - `sheets.ts`: `sheetSet(built)` lists the sheets without drawing them; `drawSheet(set, id)` draws one. A `Sheet` has `parts`, each with prims, `mm` (metres per paper millimetre,
   1 for things drawn in millimetres) and the place of its zero on the paper. A sheet is added with `add(id, number, title, group, () => body)`; `body` has `views` (scale and place are
-  chosen) or `free` (places itself), plus `keys` for the strip on the right. All floor plans share one scale. Ids: `plan-<level id>`, `walls-<room id>`, `elevations-1`.
+  chosen) or `free` (places itself), plus `keys` for the strip on the right (a line may have a small `symbol`). All floor plans share one scale. Ids: `plan-<level id>`,
+  `walls-<room id>`, `elevations-1`. `paper.ts` has paper sizes, scales, view titles and how views are laid out.
+- `structure/` makes the S sheets when the house has a frame (`structureSheets`). `structureFacts(house)` in `facts.ts` checks the structure, names members and lays the grid; it keeps
+  the last answer until something that carries or weighs changes. `plans.ts` footings, framing and slab bars; `schedules.ts` columns, beams, slabs, footings and the bar list
+  (`schedule-table.ts` breaks long tables over columns and sheets); `details.ts` typical details drawn from real members; `notes.ts` the notes. Texts on plans look for a free place.
 - Files: `pdf.ts` (`pdfFile`, sheets added one by one, layers, page labels, no shrinking when printed), `dxf.ts` (`sheetDxf`, AutoCAD 2000, real size in mm or inches), `svg.ts`
   (`sheetSvg`), `src/ui/blueprints/view.ts` (`sheetPng`). `layers.ts` names every `Pen.layer`; a new layer needs a line there. Check DXF files with ezdxf's `audit()`.
 - `press.worker.ts` draws the sheets for the Blueprints screen; `src/ui/blueprints/press.ts` talks to it and sends only the top-level parts of the project that changed.
@@ -78,6 +82,8 @@ The scene format is meant to be shared with a WebGPU backend.
 - `model.ts` makes the frame, `loads.ts` brings the weights down to it, `lateral.ts` has earthquake and wind, `solve.ts` solves it with every floor stiff in its own plane.
   `beams`, `columns`, `slabs`, `footings`, `steel` design the parts by the rules in `codes.ts`; each gives `use` and `checks` in plain words.
 - `rebar.ts` puts every bar into space, for the 3D view and the bar schedule. `bends.ts` gives the bent lines.
+- Bars are kept alike so that they are easy to build: beams of one size in one line share their bars and the extra ones over the column between them, and a column takes the
+  pattern of the storey above if that costs little. Where earthquakes matter, column bars lap only in the middle half of a storey.
 - `structure.worker.ts` does the work; `src/ui/structure/engine.ts` talks to it and keeps the last result in `useFrame`. `src/view3d/frame.ts` (`frameView()`) draws it: one
   mesh for all members, which the shader moves by three attributes (`moveA` everyday load, `moveB` and `moveC` earthquake).
 

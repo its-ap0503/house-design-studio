@@ -5,7 +5,8 @@ import type { Look } from './canvas';
 import { hatchLines } from './hatches';
 import { layerOf } from './layers';
 import type { Fill, HatchKind, Pen, Picture, Prim, Tone } from './prims';
-import type { Placed, Sheet } from './sheets';
+import type { Placed } from './paper';
+import type { Sheet } from './sheets';
 import { fontSize, textWidth } from './textwidth';
 
 export interface PdfFonts {

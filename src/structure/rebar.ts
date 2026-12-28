@@ -59,17 +59,25 @@ const put = (out: BarGroup[], g: BarGroup | null): void => {
   if (g) out.push(g);
 };
 
-/** Places along a member at which ties sit: close together at both ends, further apart between. */
-function tieSpots(from: number, to: number, zone: number, close: number, wide: number): number[] {
+/** Places along a member at which ties sit: close together at both ends, further apart between. `joint` is a stretch where bars overlap, with ties no further apart than 100 mm. */
+function tieSpots(from: number, to: number, zone: number, close: number, wide: number, joint?: [number, number]): number[] {
   const L = to - from;
   if (L <= 0.05) return [];
   const out: number[] = [];
   const z = Math.min(zone, L / 2);
   const a = Math.max(1, Math.ceil(z / close - 1e-6));
   for (let i = 0; i <= a; i++) out.push(from + (z * i) / a);
-  const mid = L - 2 * z;
-  const m = Math.max(1, Math.ceil(mid / wide - 1e-6));
-  if (mid > 0.02) for (let i = 1; i < m; i++) out.push(from + z + (mid * i) / m);
+  const fill = (p: number, q: number, spacing: number): void => {
+    const m = Math.max(1, Math.ceil((q - p) / spacing - 1e-6));
+    for (let i = 1; i <= m; i++) out.push(p + ((q - p) * i) / m);
+  };
+  const [p, q] = [from + z, to - z];
+  const [ja, jb] = joint ? [Math.min(q, Math.max(p, joint[0])), Math.min(q, Math.max(p, joint[1]))] : [q, q];
+  if (q - p > 0.02) {
+    if (ja - p > 0.02) fill(p, ja, wide);
+    if (jb - ja > 0.02) fill(ja, jb, Math.min(wide, 0.1));
+    if (q - jb > 0.02) fill(jb, q, wide);
+  }
   for (let i = 0; i <= a; i++) out.push(to - z + (z * i) / a);
   return out.filter((s, i) => i === 0 || s - out[i - 1]! > 0.02);
 }
@@ -77,7 +85,18 @@ function tieSpots(from: number, to: number, zone: number, close: number, wide: n
 /** Heights of the floors: the plinth, then the top of every slab. */
 export const floorHeights = (ctx: HouseContext): number[] => [ctx.levels[0]!.elevation - ctx.levels[0]!.slab, ...ctx.levels.map((l) => l.elevation + l.height)];
 
-function columnBars(c: Column, d: ColumnDesign, bottom: number, top: number, starts: boolean, ends: boolean): BarGroup[] {
+/** Where the bars of a storey begin and stop, and where its floors lie. */
+interface ColumnRun {
+  bottom: number;
+  top: number;
+  /** Height at which the bars begin, and at which they stop after they have run beside those of the next storey. */
+  from: number;
+  to: number;
+  starts: boolean;
+  ends: boolean;
+}
+
+function columnBars(c: Column, d: ColumnDesign, { bottom, top, from, to, starts, ends }: ColumnRun): BarGroup[] {
   const out: BarGroup[] = [];
   const u = fromAngle(rad(c.rotation));
   const v = perp(u);
@@ -85,22 +104,23 @@ function columnBars(c: Column, d: ColumnDesign, bottom: number, top: number, sta
   const shape = c.shape === 'round' ? 'round' : 'rect';
   const inset = COVER.column + d.ties.dia / 1000;
   const spots = columnSpots(shape, c.width, c.depth, d.bars, inset + d.bars.dia / 2000);
-  const l = lap(d.bars.dia);
   const foot = 0.3;
   const bars = spots.map((s): Point[] => {
     const r = Math.hypot(s.x, s.y) || 1;
     const line: Point[] = [];
     if (starts) line.push(at(s.x + (s.x / r) * foot, s.y + (s.y / r) * foot, bottom));
-    line.push(at(s.x, s.y, bottom));
+    line.push(at(s.x, s.y, from));
     if (ends) {
       const bend = (12 * d.bars.dia) / 1000;
       line.push(at(s.x, s.y, top - 0.04), at(s.x - (s.x / r) * bend, s.y - (s.y / r) * bend, top - 0.04));
-    } else line.push(at(s.x, s.y, top + l));
+    } else line.push(at(s.x, s.y, to));
     return line;
   });
   put(out, group(starts ? 'Main bars, from the footing up' : 'Main bars', d.bars.dia, starts && ends ? 'U' : starts || ends ? 'L' : 'straight', bars));
   const at0 = starts ? bottom + 0.15 : bottom + 0.05;
-  const levels = tieSpots(at0, top - 0.05, d.ties.zone, d.ties.ends, d.ties.middle);
+  // Bars that come up from below overlap with these ones, and ties hold the two together there.
+  const overlap: [number, number] | undefined = starts || from <= at0 + 0.1 ? undefined : [from - 0.05, from + lap(d.bars.dia) + 0.05];
+  const levels = tieSpots(at0, top - 0.05, d.ties.zone, d.ties.ends, d.ties.middle, overlap);
   if (shape === 'round') {
     const r = c.width / 2 - COVER.column - d.ties.dia / 2000;
     put(out, group('Rings', d.ties.dia, 'ring', levels.map((z) => Array.from({ length: 17 }, (_x, i) => at(r * Math.cos((i * Math.PI) / 8), r * Math.sin((i * Math.PI) / 8), z))), 2 * HOOK));
@@ -120,8 +140,10 @@ function columnBars(c: Column, d: ColumnDesign, bottom: number, top: number, sta
 interface EndOf {
   /** Half the support, measured along the beam. */
   half: number;
-  /** Whether another beam goes on in the same line. */
-  on: boolean;
+  /** The next beam in line when it has the same bars: these run through to the middle of it, or past the column and a little further. */
+  next: { length: number; half: number; clear: number } | null;
+  /** Another beam goes on in the same line, with bars of its own. */
+  past: boolean;
 }
 
 function beamBars(b: Beam, d: BeamDesign, top: number, ends: [EndOf, EndOf]): BarGroup[] {
@@ -147,16 +169,22 @@ function beamBars(b: Beam, d: BeamDesign, top: number, ends: [EndOf, EndOf]): Ba
     for (let i = 0; i < set.count; i++) spots.push(i < firstRow ? [across(firstRow, i, set.dia), z] : [across(Math.max(2, set.count - firstRow), i - firstRow, set.dia), z + dir * (set.dia / 1000 + 0.025)]);
     return spots;
   };
-  /** One bar from end to end. At an outer column it turns into it, elsewhere it runs on past the middle. */
+  /**
+   * One bar from end to end. At an outer column it turns down or up into it. Where a beam with the same bars goes on, it runs through
+   * and overlaps with the next one: at the top in the middle of the span, at the bottom away from the columns.
+   */
   const long = (x: number, z: number, dia: number, bend: 1 | -1, from = 0, to = L): Point[] => {
     const line: Point[] = [];
     const leg = Math.min(Math.max((12 * dia) / 1000, lap(dia) - Math.max(0.2, ends[0].half * 2)), b.depth - 0.08);
     if (from === 0) {
-      if (ends[0].on) line.push(at(-lap(dia) / 2, x, z));
+      if (ends[0].next) line.push(at(bend < 0 ? L / 2 - lap(dia) / 2 : ends[0].half + 2 * b.depth, x, z));
+      else if (ends[0].past) line.push(at(-ends[0].half - lap(dia), x, z));
       else line.push(at(-ends[0].half + COVER.column + 0.02, x, z + bend * leg), at(-ends[0].half + COVER.column + 0.02, x, z));
     } else line.push(at(from, x, z));
     if (to === L) {
-      if (ends[1].on) line.push(at(L + lap(dia) / 2, x, z));
+      const n = ends[1].next;
+      if (n) line.push(at(L + (bend < 0 ? n.length / 2 + lap(dia) / 2 : ends[1].half + 2 * b.depth + lap(dia)), x, z));
+      else if (ends[1].past) line.push(at(L + ends[1].half + lap(dia), x, z));
       else line.push(at(L + ends[1].half - COVER.column - 0.02, x, z), at(L + ends[1].half - COVER.column - 0.02, x, z + bend * leg));
     } else line.push(at(to, x, z));
     return line;
@@ -169,8 +197,10 @@ function beamBars(b: Beam, d: BeamDesign, top: number, ends: [EndOf, EndOf]): Ba
   const zTop = -(inset + d.top.dia / 2000);
   add('Bottom bars', d.bottom, -b.depth + inset + d.bottom.dia / 2000, 1, 0, L);
   add('Top bars', d.top, zTop, -1, 0, L);
-  if (d.start) add('More top bars at the first support', d.start, zTop, -1, 0, ends[0].half + d.clear * 0.27, d.top.count);
-  if (d.end) add('More top bars at the second support', d.end, zTop, -1, L - ends[1].half - d.clear * 0.27, L, d.top.count);
+  // Bars over a column between two like beams belong to the first of them.
+  if (d.start && !ends[0].next) add('More top bars at the first support', d.start, zTop, -1, 0, ends[0].half + d.clear * 0.27, d.top.count);
+  const n = ends[1].next;
+  if (d.end) add(n ? 'More top bars over the column between' : 'More top bars at the second support', d.end, zTop, -1, L - ends[1].half - d.clear * 0.27, n ? L + ends[1].half + n.clear * 0.27 : L, d.top.count);
   if (d.side) {
     const rowsN = d.side.count / 2;
     const lines: Point[][] = [];
@@ -281,31 +311,43 @@ export function houseBars(house: HouseContext, r: StructureResult): MemberBars[]
   const levelOf = (id: Id): number => ctx.levels.findIndex((l) => l.id === id);
   const footingUnder = new Map<Id, Footing>();
   for (const f of ctx.byKind.footing) for (const c of f.columns ?? []) footingUnder.set(c, f);
+  // Where earthquakes matter, column bars may only be joined in the middle half of a storey. Elsewhere it is easier right above the floor.
+  const strict = ctx.project.structure.ductile && r.quake !== null;
+  const designs = new Map(r.columns.map((d) => [d.id, d]));
+  const beside = (c: Column, level: number): Column | undefined => columns.find((q) => levelOf(q.levelId) === level && dist(q.position, c.position) < 0.3 && !designs.get(q.id)?.section);
+  /** Height above a floor at which the bars of a storey begin. */
+  const lift = (level: number, overlap: number): number => (strict ? Math.max(0, (z[level + 1]! - z[level]! - 0.4 - overlap) / 2) : 0);
   for (const d of r.columns) {
     if (d.section) continue;
     const c = entities[d.id] as Column;
     const li = levelOf(c.levelId);
     const f = footingUnder.get(c.id);
-    const above = columns.some((q) => levelOf(q.levelId) === li + 1 && dist(q.position, c.position) < 0.3);
-    const below = li > 0 && columns.some((q) => levelOf(q.levelId) === li - 1 && dist(q.position, c.position) < 0.3);
+    const above = beside(c, li + 1);
+    const below = li ? beside(c, li - 1) : undefined;
+    const thin = (q: Column): number => Math.min(d.bars.dia, designs.get(q.id)?.bars.dia ?? d.bars.dia);
     const bottom = li ? (below ? z[li]! : z[li]! - 0.4) : f ? -f.founding + COVER.footing + 0.03 : z[0]! - 1;
-    out.push({ id: d.id, kind: 'column', groups: columnBars(c, d, bottom, z[li + 1]!, li === 0, !above) });
+    const top = z[li + 1]!;
+    const from = below ? bottom + lift(li, lap(thin(below))) : bottom;
+    const to = above ? top + lift(li + 1, lap(thin(above))) + lap(thin(above)) : top;
+    out.push({ id: d.id, kind: 'column', groups: columnBars(c, d, { bottom, top, from, to, starts: li === 0, ends: !above }) });
   }
+  const beams = new Map(r.beams.map((d) => [d.id, d]));
   for (const d of r.beams) {
     if (d.section) continue;
     const b = entities[d.id] as Beam;
     const dir = norm(sub(b.b, b.a));
-    const end = (p: Vec2, away: 1 | -1): EndOf => {
+    const end = (p: Vec2, k: 0 | 1): EndOf => {
       const half = halfSupport(ctx, d.floor, p, dir) ?? 0.115;
-      const on = r.beams.some((q) => {
-        if (q.id === d.id || q.floor !== d.floor) return false;
+      const n = d.on[k] ? beams.get(d.on[k]!) : undefined;
+      const past = !n && r.beams.some((q) => {
+        if (q.id === d.id || q.floor !== d.floor || q.section) return false;
         const e = entities[q.id] as Beam;
         if (Math.abs(dot(norm(sub(e.b, e.a)), dir)) < 0.99) return false;
-        return [e.a, e.b].some((k, i) => dist(k, p) < 0.2 && dot(sub(i ? e.a : e.b, k), dir) * away > 0);
+        return [e.a, e.b].some((s, i) => dist(s, p) < 0.2 && dot(sub(i ? e.a : e.b, s), dir) * (k ? 1 : -1) > 0);
       });
-      return { half, on };
+      return { half, next: n ? { length: n.length, half, clear: n.clear } : null, past };
     };
-    out.push({ id: d.id, kind: 'beam', groups: beamBars(b, d, z[d.floor]!, [end(b.a, -1), end(b.b, 1)]) });
+    out.push({ id: d.id, kind: 'beam', groups: beamBars(b, d, z[d.floor]!, [end(b.a, 0), end(b.b, 1)]) });
   }
   for (const d of r.slabs) {
     const e = d.slabId ? entities[d.slabId] : undefined;

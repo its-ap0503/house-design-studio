@@ -43,6 +43,19 @@ export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, m
   return prims;
 }
 
+/** Dimensions from point to point in one line. Figures wider than their gap take turns above and under it. */
+export function dimensionChain(stops: readonly number[], at: (u: number) => Vec2, offset: number, units: UnitSystem, mm: number, opts: { size?: number; feet?: boolean; foot?: number } = {}): Prim[] {
+  const size = opts.size ?? 1.8;
+  const tight = (i: number): boolean => i > 0 && i < stops.length && textWidth(formatLength(stops[i]! - stops[i - 1]!, units, { bare: true }), size) * mm > stops[i]! - stops[i - 1]!;
+  const out: Prim[] = [];
+  let under = false;
+  for (let i = 1; i < stops.length; i++) {
+    under = tight(i) && !under;
+    out.push(...dimension(at(stops[i - 1]!), at(stops[i]!), offset, units, mm, { ...opts, under, size }));
+  }
+  return out;
+}
+
 export type Side = 'south' | 'north' | 'east' | 'west';
 
 const FRAME: Record<Side, { along: Vec2; out: Vec2 }> = {
@@ -90,13 +103,7 @@ export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts
       const off = depth + (gap + tier * 7) * mm * text;
       const at = (u: number): Vec2 => (along.x ? { x: u, y: edge } : { x: edge, y: u });
       const sign = dot(perp(along), away) > 0 ? 1 : -1;
-      // Figures wider than their gap take turns above and under the line.
-      const tight = (i: number): boolean => i > 0 && i < s.length && textWidth(formatLength(s[i]! - s[i - 1]!, units, { bare: true }), 1.8 * text) * mm > s[i]! - s[i - 1]!;
-      let under = false;
-      for (let i = 1; i < s.length; i++) {
-        under = tight(i) && tight(i - 1) && !under;
-        out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { under, size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2, foot: opts.clear ? 4 * text : undefined }));
-      }
+      out.push(...dimensionChain(s, at, sign * off, units, mm, { size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2, foot: opts.clear ? 4 * text : undefined }));
     };
     let tier = 0;
     if (tiers.includes('openings')) {

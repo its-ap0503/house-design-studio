@@ -1,11 +1,13 @@
 import type { HouseContext } from '@/build/house';
 import { framed } from './area';
 import { bounds } from '@/geometry/polygon';
+import { dot, norm, perp, sub } from '@/geometry/vec';
 import type { Beam, Column, Footing, Id } from '@/model/types';
 import { type Bend, type Deck, bendsOf } from './bends';
-import { type BeamDesign, beamSteel, designBeam, envelope } from './beams';
+import { type BarSet, type BeamDesign, type SharedBars, beamSteel, designBeam, envelope } from './beams';
 import { type Code, CODES, type Combo } from './codes';
 import { type ColumnDesign, columnForces, columnSteel, designColumn, jointNeeds } from './columns';
+import { barArea } from './concrete';
 import { type FootForce, type FootingDesign, designFooting, footForces, footingSteel, groundCombos } from './footings';
 import { type Quake, type Wind, earthquake, pushCase, windLoads } from './lateral';
 import { type Takedown, takeLoads } from './loads';
@@ -121,19 +123,15 @@ export function designFrame(ctx: HouseContext, solved: Solved): Designed {
   const code = CODES[ctx.project.settings.codes];
   const columnAt = new Map<number, Column>();
   for (const m of model.members) if (m.kind === 'column') for (const n of m.nodes) columnAt.set(n, m.entity as Column);
-  const beams: BeamDesign[] = [];
-  const byId = new Map<string, BeamDesign>();
-  for (const m of model.members) {
-    if (m.kind !== 'beam') continue;
-    const e = m.entity as Beam;
-    const halves = m.nodes.map((n, i) => (m.onColumn[i] && columnAt.has(n) ? halfAlong(columnAt.get(n)!, e) : 0));
+  const beams = designBeams(model.members.filter((m) => m.kind === 'beam').map((m) => {
+    const halves = m.nodes.map((n, i) => (m.onColumn[i] && columnAt.has(n) ? halfAlong(columnAt.get(n)!, m.entity as Beam) : 0));
     const env = envelope(model, m, cases, results, combos, halves);
-    const d = e.shape === 'steel' ? designSteelBeam(code, m, env) : designBeam(code, s.concrete, s.steel, s.ductile, Boolean(quake), m, env, [halves[0]!, halves[halves.length - 1]!]);
-    beams.push(d);
-    byId.set(m.id, d);
-  }
+    if ((m.entity as Beam).shape === 'steel') return { m, make: () => designSteelBeam(code, m, env) };
+    return { m, make: (shared) => designBeam(code, s.concrete, s.steel, s.ductile, Boolean(quake), m, env, [halves[0]!, halves[halves.length - 1]!], shared) };
+  }));
+  const byId = new Map(beams.map((d) => [d.id, d]));
   const columns: ColumnDesign[] = [];
-  const steelAbove = new Map<number, number>();
+  const barsAbove = new Map<number, ColumnDesign>();
   const list = model.members.filter((m) => m.kind === 'column').sort((a, b) => b.floor - a.floor);
   const feet = new Set(list.map((m) => m.nodes[0]!));
   for (const m of list) {
@@ -146,11 +144,55 @@ export function designFrame(ctx: HouseContext, solved: Solved): Designed {
     }
     const head = m.nodes[m.nodes.length - 1]!;
     const { need, pull } = jointNeeds(model, m, byId, code.joint, !feet.has(head));
-    const d = designColumn(code, s.concrete, s.steel, s.ductile, Boolean(quake), m, forces, need, pull, steelAbove.get(head) ?? 0, usual);
+    const over = barsAbove.get(head);
+    const same = over && over.shape === e.shape && Math.abs(over.width - e.width) < 1e-6 && Math.abs(over.depth - e.depth) < 1e-6;
+    const d = designColumn(code, s.concrete, s.steel, s.ductile, Boolean(quake), m, forces, need, pull, over ? barArea(over.bars.dia, over.bars.count) : 0, usual, same ? over.bars : undefined);
     columns.push(d);
-    steelAbove.set(m.nodes[0]!, d.steel * (e.shape === 'round' ? (Math.PI * e.width ** 2) / 4 : e.width * e.depth));
+    barsAbove.set(m.nodes[0]!, d);
   }
   return { beams, columns };
+}
+
+/**
+ * Designs all beams. Beams of one size in one line get the same bars, so that these run through over the columns: that is stronger in
+ * an earthquake, quicker to build and leaves fewer kinds of bars to mix up.
+ */
+function designBeams(list: readonly { m: Member; make: (shared?: SharedBars) => BeamDesign }[]): BeamDesign[] {
+  const out = list.map((b) => b.make());
+  const plain = (i: number): Beam | null => { const e = list[i]!.m.entity as Beam; return e.shape === 'steel' || e.rebar ? null : e; };
+  const starts = new Map<number, number[]>();
+  list.forEach(({ m }, i) => { if (plain(i)) starts.set(m.nodes[0]!, [...(starts.get(m.nodes[0]!) ?? []), i]); });
+  const next = list.map(({ m }, i): number => {
+    const e = plain(i);
+    if (!e) return -1;
+    return (starts.get(m.nodes[m.nodes.length - 1]!) ?? []).find((j) => {
+      const q = plain(j)!;
+      const [d, k] = [norm(sub(e.b, e.a)), norm(sub(q.b, q.a))];
+      return j !== i && list[j]!.m.floor === m.floor && dot(d, k) > 0.999 && Math.abs(dot(sub(q.a, e.b), perp(d))) < 0.04 && Math.abs(q.width - e.width) < 1e-6 && Math.abs(q.depth - e.depth) < 1e-6;
+    }) ?? -1;
+  });
+  const area = (b: BarSet | null | undefined): number => (b ? barArea(b.dia, b.count) : 0);
+  const most = (sets: readonly BarSet[]): BarSet => sets.reduce((a, b) => (area(b) > area(a) + 1e-9 ? b : a));
+  const later = new Set(next);
+  for (let first = 0; first < list.length; first++) {
+    if (later.has(first) || next[first]! < 0) continue;
+    const run = [first];
+    for (let i = next[first]!; i >= 0; i = next[i]!) run.push(i);
+    const bottom = most(run.map((i) => out[i]!.bottom));
+    const top = most(run.map((i) => out[i]!.top));
+    for (const i of run) out[i] = list[i]!.make({ bottom, top });
+    const over = run.map((i, k) => { const n = run[k + 1]; return n === undefined ? null : [out[i]!.end, out[n]!.start].reduce((a, b) => (area(b) > area(a) ? b : a)); });
+    run.forEach((i, k) => {
+      const [a, b] = [k ? over[k - 1]! : out[i]!.start, k < run.length - 1 ? over[k]! : out[i]!.end];
+      if (area(a) !== area(out[i]!.start) || area(b) !== area(out[i]!.end)) out[i] = list[i]!.make({ bottom, top, start: a, end: b });
+      else {
+        out[i]!.start = a;
+        out[i]!.end = b;
+      }
+      out[i]!.on = [k ? list[run[k - 1]!]!.m.id : null, k < run.length - 1 ? list[run[k + 1]!]!.m.id : null];
+    });
+  }
+  return out;
 }
 
 /** Forces on the ground under every column. */
