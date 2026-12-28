@@ -1,6 +1,7 @@
+import { roofShape } from '@/build/roofs';
 import { itemDef } from '@/catalog/items';
 import { type RoomGeom, levelGeom } from '@/geometry/level';
-import { bounds, distanceToRing, orientedRect, pointInRegion } from '@/geometry/polygon';
+import { distanceToRing, orientedRect, pointInRegion } from '@/geometry/polygon';
 import { add, dist, dot, fromAngle, mad, mul, norm, rad, segmentCross, sub } from '@/geometry/vec';
 import type { CameraView, Id, Item, Project, Roof, RoomType, Vec2, Vec3 } from '@/model/types';
 
@@ -98,16 +99,10 @@ function hull(p: Project): Vec3[] {
     const foot = levelGeom(p, l.id).footprint;
     const last = i === levels.length - 1;
     const roofs = Object.values(p.entities).filter((e): e is Roof => e.kind === 'roof' && e.levelId === l.id && !e.hidden);
-    const pitched = last ? Math.max(0, ...roofs.filter((e) => e.style !== 'flat').map((e) => {
-      const b = bounds(e.polygon);
-      return Math.tan(rad(e.pitch)) * Math.min(b.maxX - b.minX, b.maxY - b.minY) * (e.style === 'shed' ? 0.8 : 0.45);
-    })) : 0;
-    const top = l.elevation + l.height + (last ? Math.max(0.5, ...roofs.map((e) => e.parapet ?? 0)) : 0);
+    const pitched = roofs.filter((e) => e.style !== 'flat').flatMap((e) => roofShape(e, l.elevation + (e.base ?? l.height)));
+    const top = l.elevation + l.height + (last && !pitched.length ? Math.max(0.5, ...roofs.map((e) => e.parapet ?? 0)) : 0);
     for (const r of foot) for (const q of r.outer) out.push([q.x, i ? l.elevation : 0, -q.y], [q.x, top, -q.y]);
-    if (pitched) for (const r of foot) {
-      const b = bounds(r.outer);
-      out.push([(b.minX + b.maxX) / 2, top + pitched, -(b.minY + b.maxY) / 2]);
-    }
+    for (const q of pitched) for (const plane of q.planes) for (const c of plane.points) out.push([c.x, c.h + q.thickness, -c.y]);
   });
   if (!out.length) for (const x of [0, 10]) for (const z of [0, -10]) out.push([x, 0, z], [x, 3, z]);
   return out;

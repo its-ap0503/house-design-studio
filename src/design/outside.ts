@@ -430,6 +430,9 @@ function trees(y: Yard): void {
   const eyes = (['corner', 'corner2', 'front'] as const).map((k) => houseCamera(h.project, k).position).map(([x, , z]) => ({ x, y: -z }));
   const sights = [h.entry?.at, { x: (h.box.x0 + h.box.x1) / 2, y: h.box.y0 }].filter((q): q is Vec2 => !!q);
   const hides = (p: Vec2, r0: number): number => eyes.reduce((n, e) => n + sights.filter((q) => nearestOnSegment(p, e, q).distance < r0 * 0.9).length, 0);
+  // All trees at the front stand on one side, so that the house is seen freely from the other.
+  let lane = 0;
+  const mid = (plot.x0 + plot.x1) / 2;
   for (let i = 0; i < want; i++) {
     const [type, options, w, hh] = kinds[(i + r.int(0, 1)) % kinds.length]!;
     let best: { p: Vec2; k: number; r: number } | null = null;
@@ -447,6 +450,7 @@ function trees(y: Yard): void {
       if (front) {
         const edge = Math.min(p.x - plot.x0, plot.x1 - p.x);
         const slim = type === 'conifer' || (type === 'palm' && options?.style !== 'fan');
+        if (lane && Math.sign(p.x - mid) !== lane) continue;
         if (inFront.length >= (tier === 'luxury' ? 3 : 1) || (!slim && (edge > wide(plot) * 0.2 || p.y > h.spec.yard.front * 0.55)) || (slim && edge > wide(plot) * 0.34)) continue;
         if (!slim) rad0 = Math.min(rad0, { modest: 0.95, medium: 1.25, luxury: 1.7 }[tier]);
       }
@@ -455,6 +459,7 @@ function trees(y: Yard): void {
     }
     if (!best) continue;
     const k = (best.r * 2) / w;
+    if (best.p.y < h.box.y0 + 1) lane ||= Math.sign(best.p.x - mid);
     y.put(type, best.p, r.range(0, 360), [best.r * 2, best.r * 2, hh * clamp(k, 0.7, 1.15)], { ...options });
     y.trees.push({ at: best.p, r: best.r });
   }

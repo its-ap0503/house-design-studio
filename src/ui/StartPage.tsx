@@ -4,6 +4,7 @@ import { isDesktop } from '@/store/desktop';
 import { guard, openFile } from '@/store/files';
 import { openDialog, openProject, setState, useStore } from '@/store/store';
 import { goTo } from './commands';
+import { Gallery } from './Gallery';
 
 const ago = (at: number): string => {
   const d = (Date.now() - at) / 86_400_000;
@@ -35,7 +36,7 @@ export function StartPage() {
           </>
         )}
       </aside>
-      <section className="start-main" />
+      <Gallery />
     </main>
   );
 }

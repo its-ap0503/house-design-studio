@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ringArea } from '@/geometry/polygon';
+import { bounds, pointInRing, rectRing, ringArea, unionRings } from '@/geometry/polygon';
 import { gableEnds, planArea, roofHeightAt, roofLines, roofPlanes, skeletonFaces } from '@/geometry/roof';
+import { Rng } from '@/model/rng';
 import type { Vec2 } from '@/model/types';
 
 const poly = (...xy: number[]): Vec2[] => {
@@ -73,4 +74,50 @@ describe('roof planes', () => {
     expect(kinds.filter((k) => k === 'valley').length).toBeGreaterThanOrEqual(1);
     expect(kinds.filter((k) => k === 'eave')).toHaveLength(6);
   });
+});
+
+/** Biggest jump in height between neighbouring points: a roof without steps has none. */
+function worstStep(ring: Vec2[], slope: number): number {
+  const planes = roofPlanes(ring, 'gable', (Math.atan(slope) * 180) / Math.PI);
+  const b = bounds(ring);
+  let worst = 0;
+  const d = 0.05;
+  for (let x = b.minX + 0.033; x < b.maxX; x += 0.21) for (let y = b.minY + 0.041; y < b.maxY; y += 0.23) {
+    const p = { x, y };
+    if (!pointInRing(p, ring)) continue;
+    const h = roofHeightAt(planes, p);
+    if (h === null) return 99;
+    for (const q of [{ x: x + d, y }, { x, y: y + d }]) {
+      if (!pointInRing(q, ring) || !pointInRing({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, ring)) continue;
+      worst = Math.max(worst, Math.abs((roofHeightAt(planes, q) ?? 99) - h) - slope * d);
+    }
+  }
+  return worst;
+}
+
+describe('gable roofs over right-angled outlines', () => {
+  const right = ['L equal wings', 'L unequal wings', 'T', 'U', 'Z', 'plus', 'stepped'];
+  const random: [string, Vec2[]][] = Array.from({ length: 40 }, (_, i) => {
+    const r = new Rng(`roof-${i}`);
+    const blocks = [rectRing(0, 0, r.range(7, 14), r.range(6, 11))];
+    for (let n = r.int(1, 3); n > 0; n--) {
+      const b = bounds(blocks[0]!);
+      const [w, d] = [r.range(3, 7), r.range(2, 6)];
+      const x = r.range(-w * 0.6, b.maxX - w * 0.4);
+      const y = r.chance(0.5) ? r.range(-d, -0.6) : r.range(b.maxY - d + 0.6, b.maxY);
+      blocks.push(rectRing(x, y, x + w, y + d));
+    }
+    const all = unionRings(blocks).sort((p, q) => ringArea(q.outer) - ringArea(p.outer));
+    return [`random house ${i}`, all[0]!.outer] as [string, Vec2[]];
+  });
+  for (const [name, ring] of [...right.map((k) => [k, shapes[k]!] as [string, Vec2[]]), ...random]) {
+    it(`covers a ${name} once and without steps`, () => {
+      const planes = roofPlanes(ring, 'gable', 30);
+      const total = planes.reduce((s, p) => s + planArea(p.points), 0);
+      expect(total).toBeCloseTo(ringArea(ring), 0);
+      expect(worstStep(ring, Math.tan(Math.PI / 6))).toBeLessThan(0.02);
+      const b = bounds(ring);
+      expect(Math.max(...planes.flatMap((p) => p.points.map((q) => q.h)))).toBeLessThanOrEqual((Math.max(b.maxX - b.minX, b.maxY - b.minY) / 2) * Math.tan(Math.PI / 6) + 1e-3);
+    });
+  }
 });

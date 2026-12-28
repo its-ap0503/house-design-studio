@@ -491,7 +491,9 @@ export interface ProjectSettings {
   place: { name: string; lat: number; lon: number };
   sun: SunSetting;
   sky: SkyKind;
+  /** Stops brighter or darker than the camera would choose. */
   exposure: number;
+  look: 'auto' | 'natural' | 'punchy' | 'soft' | 'mono';
   grid: number;
   /** Lamps lit in the live view. */
   lamps: boolean;

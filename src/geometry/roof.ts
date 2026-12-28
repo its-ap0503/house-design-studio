@@ -1,6 +1,7 @@
 import type { RoofStyle, Vec2 } from '@/model/types';
 import { bounds, ccw, orientedBounds, pointInRing, ringArea, simplifyRing } from './polygon';
 import { cross, deg, dist, dot, mad, mul, norm, perp, rad, sub } from './vec';
+import { wingRoof } from './wings';
 
 /** A point of the roof in plan with its height above the eaves. */
 export interface RoofPoint {
@@ -403,6 +404,10 @@ export function roofPlanes(polygon: readonly Vec2[], style: RoofStyle, pitch: nu
     return out;
   }
 
+  if (style === 'gable') {
+    const wings = wingRoof(ring, k, direction);
+    if (wings) return wings;
+  }
   const gables = style === 'gable' ? new Set(gableEnds(ring, direction)) : new Set<number>();
   const faces = skeletonFaces(ring, ring.map((_, i) => (gables.has(i) ? 0 : 1)));
   const planes: RoofPlane[] = [];

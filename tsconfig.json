@@ -16,5 +16,5 @@
     "types": ["node", "vite/client", "@webgpu/types"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "electron", "tests", "scripts/*.ts", "vite.config.ts"]
+  "include": ["src", "electron", "tests", "scripts/**/*.ts", "vite.config.ts"]
 }

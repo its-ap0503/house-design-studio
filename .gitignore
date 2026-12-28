@@ -10,3 +10,4 @@ Thumbs.db
 .vite/
 test-results/
 /shots/
+/out/

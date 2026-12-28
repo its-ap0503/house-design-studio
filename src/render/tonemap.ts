@@ -31,12 +31,15 @@ const curve = (x: number): number => {
   return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
 };
 
-const LOOKS: Record<Look, { slope: number; power: number; sat: number }> = {
+export const LOOKS: Record<Look, { slope: number; power: number; sat: number }> = {
   natural: { slope: 1, power: 1.12, sat: 1.12 },
   punchy: { slope: 1, power: 1.32, sat: 1.35 },
   soft: { slope: 1.02, power: 0.98, sat: 1 },
   mono: { slope: 1, power: 1.2, sat: 0 },
 };
+
+/** How a picture is developed when nobody chose: crisp and sunny outside, calm inside. `stops` are added to the measured exposure. */
+export const autoLook = (inside: boolean): { look: Look; stops: number } => (inside ? { look: 'natural', stops: 0.2 } : { look: 'punchy', stops: 0.6 });
 
 /** One linear colour to display values, 0 to 1. */
 export function toneMap(r: number, g: number, b: number, look: Look = 'natural'): [number, number, number] {

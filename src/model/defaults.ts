@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   sun: { day: 80, hour: 15 },
   sky: 'clear',
   exposure: 0,
+  look: 'auto',
   grid: 0.05,
   lamps: true,
 };

@@ -63,6 +63,8 @@ export interface PlanSettings {
 export interface Prefs {
   theme: Theme;
   recent: { path: string; name: string; at: number; thumb?: string }[];
+  /** Designs of the library that were starred. */
+  saved: string[];
   autosaveMinutes: number;
   view: ViewSettings;
   plan: PlanSettings;
@@ -116,6 +118,7 @@ export interface AppState {
 export const DEFAULT_PREFS: Prefs = {
   theme: 'light',
   recent: [],
+  saved: [],
   autosaveMinutes: 2,
   view: { mode: 'house', refine: true, quality: 'auto', shadows: true, structure: false },
   plan: { look: 'colour', grid: true, snap: true, furniture: true, dimensions: true, labels: true, below: true, services: false, columns: true },

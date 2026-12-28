@@ -890,10 +890,13 @@ function roofs(h: Shell): void {
       const q = bounds(ring);
       const [wide, deep] = [q.maxX - q.minX, q.maxY - q.minY];
       const span = Math.min(wide, deep);
-      const rise = shape === 'shed' ? 1.9 : shape === 'butterfly' ? 1.7 : { modest: 2.6, medium: 3.4, luxury: 4.2 }[spec.tier];
-      const steep = (Math.atan(rise / (shape === 'shed' ? deep : span / 2)) * 180) / Math.PI;
+      const rise = shape === 'shed' ? 1.5 : shape === 'butterfly' ? 1.4 : { modest: 2.6, medium: 3.4, luxury: 4.2 }[spec.tier];
+      // A single slope falls towards the street, or to one side on a narrow plot.
+      const fall = shape !== 'shed' ? 0 : deep <= wide || r.chance(0.5) ? 90 : r.pick([0, 180]);
+      const run = shape !== 'shed' ? span / 2 : fall === 90 ? deep : wide;
+      const steep = (Math.atan(rise / run) * 180) / Math.PI;
       d.roof(project.levels[top]!.id, ring, shape, facade.roof.material, {
-        pitch: Math.round(Math.min(spec.roof.pitch, steep) * 10) / 10, ...(shape === 'shed' ? { direction: deep <= wide || r.chance(0.5) ? -90 : r.pick([0, 180]) } : {}), overhang: spec.roof.overhang, thickness: 0.14, soffit: facade.roof.soffit, fascia: facade.roof.fascia, gutter: true, chimney: spec.roof.chimney || undefined, solar: area > 50 ? spec.roof.solar || undefined : undefined,
+        pitch: Math.round(Math.min(spec.roof.pitch, steep) * 10) / 10, ...(shape === 'shed' ? { direction: fall } : {}), overhang: spec.roof.overhang, thickness: 0.14, soffit: facade.roof.soffit, fascia: facade.roof.fascia, gutter: true, chimney: spec.roof.chimney || undefined, solar: area > 50 ? spec.roof.solar || undefined : undefined,
       });
     }
   }

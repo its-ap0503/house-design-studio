@@ -121,9 +121,17 @@ export function ViewPane() {
     const place = (): void => {
       const s = getState();
       if (fit === s.fitRequest) return;
-      const first = fit === -1 && s.camera;
+      const back = fit === -1 ? s.camera : null;
       fit = s.fitRequest;
-      if (first) return;
+      if (back) {
+        // The camera may have been used elsewhere in the meantime.
+        nav.set(back);
+        if (s.prefs.view.mode === 'walk') {
+          nav.walk(new THREE.Vector3(...back.position), back.position[1] - 1.6);
+          nav.set(back);
+        }
+        return;
+      }
       if (getState().prefs.view.mode === 'walk') setView({ mode: 'house' });
       nav.stopWalking();
       nav.set(houseCamera(s.project, 'corner', live.camera.aspect));

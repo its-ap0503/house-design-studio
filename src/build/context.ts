@@ -55,9 +55,9 @@ export function buildSurroundings(set: PartSet, site: Site, f: Frame): void {
   // Street trees on the far footpath and along the road past the plot.
   if (f.hasRoad && kind !== 'desert') {
     // The stretch opposite the plot stays open, because that is where people stand to look at the house.
-    const clear = (f.right - f.left) / 2 + 9;
+    const clear = Math.max((f.right - f.left) / 2 + 9, 0.7 * ((f.front - f.rear) * 0.58 + (f.roadEnd - f.front) + 3) + 5);
     for (const s of [-1, 1]) for (let q = 0; q < 4; q++) plant(pick(), f.mid + s * (clear + 3 + q * 13 + r() * 4), f.roadEnd + 1.1, 0.72 + 0.25 * r());
-    for (const s of [-1, 1]) for (let q = 0; q < 3; q++) plant(pick(), s < 0 ? f.left - 5 - q * 14 - r() * 3 : f.right + 5 + q * 14 + r() * 3, f.front + 1.0, 0.6 + 0.2 * r());
+    for (const s of [-1, 1]) for (let q = 0; q < 3; q++) plant(pick(), f.mid + s * (Math.max((f.right - f.left) / 2 + 7, clear * 0.9) + q * 14 + r() * 3), f.front + 1.0, 0.6 + 0.2 * r());
   }
 
   const homes = kind === 'suburban' || kind === 'urban';
@@ -94,7 +94,8 @@ export function buildSurroundings(set: PartSet, site: Site, f: Frame): void {
       const q = 0.6 + r() * 1.6;
       const along = f.mid + Math.cos(a) * ((f.right - f.left) / 2 + 9 + q * 22);
       const away = (f.front + f.rear) / 2 + Math.sin(a) * ((f.front - f.rear) / 2 + 9 + q * 22);
-      if (f.hasRoad && away > f.front - 1 && away < f.roadEnd + 3) continue;
+      // The road stays free, and so does the ground across it where the house is seen from.
+      if (f.hasRoad && away > f.front - 1 && away < f.roadEnd + 13) continue;
       plant(pick(), along, away, 0.75 + 0.55 * r());
     }
   } else for (let i = 0; i < 9; i++) plant(PALM, f.mid + (r() < 0.5 ? -1 : 1) * (14 + r() * 40), f.rear - 6 - r() * 40, 0.7 + 0.4 * r());

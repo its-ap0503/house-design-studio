@@ -149,20 +149,34 @@ const odds = <T>(r: Rng, values: readonly T[], weights: readonly number[]): T =>
 const round = (v: number, step: number): number => Math.round(Math.round(v / step) * step * 1000) / 1000;
 
 /** Sun that lights the front from one side, and where it stands in the year and the day. */
-function light(north: number, side: 1 | -1, r: Rng, lat: number): { day: number; hour: number } {
-  let best = { day: 80, hour: 15, k: -9 };
-  for (const day of [80, 172, 265, 340, 20]) for (let hour = 7; hour <= 17.5; hour += 0.5) {
+function light(north: number, side: 1 | -1, r: Rng, lat: number, low = false): { day: number; hour: number; face: number } {
+  let best = { day: 80, hour: 15, k: -9, face: 0 };
+  const [least, most, ideal] = low ? [3, 9, 6] : [18, 62, 36];
+  for (const day of [80, 172, 265, 340, 20]) for (let hour = 5.5; hour <= 19; hour += low ? 0.25 : 0.5) {
     const s = sunPosition(lat, { day, hour });
-    if (s.altitude < 18 || s.altitude > 62) continue;
+    if (s.altitude < least || s.altitude > most) continue;
     const [x, , z] = sunDirection(s, north);
     const l = Math.hypot(x, z) || 1;
     // The front faces plan south, which is +z in the model.
     const face = z / l;
     const from = Math.sign(x) === side ? 0.25 : 0;
-    const k = 1 - Math.abs(face - 0.72) * 1.6 - Math.abs(s.altitude - 36) / 60 + from + r.next() * 0.12;
-    if (k > best.k) best = { day, hour, k };
+    const k = 1 - Math.abs(face - 0.72) * 1.6 - Math.abs(s.altitude - ideal) / 60 + from + r.next() * 0.12;
+    if (k > best.k) best = { day, hour, k, face };
   }
-  return { day: best.day, hour: best.hour };
+  return { day: best.day, hour: best.hour, face: best.face };
+}
+
+/** Sky over the house. Some of the better homes are shown in the evening, with their lamps lit. */
+function weather(tier: Tier, north: number, side: 1 | -1, r: Rng): Pick<Recipe, 'sky' | 'day' | 'hour'> {
+  const kind = odds(r, ['clear', 'hazy', 'golden', 'dusk'] as const, tier === 'modest' ? [80, 14, 4, 2] : tier === 'medium' ? [76, 10, 7, 7] : [66, 6, 11, 17]);
+  if (kind === 'golden') {
+    const s = light(north, side, r, 28.61, true);
+    if (s.face > 0.3) return { sky: 'golden', day: s.day, hour: s.hour };
+    return { sky: 'dusk', day: 265, hour: 18.5 };
+  }
+  if (kind === 'dusk') return { sky: 'dusk', day: 265, hour: 18.5 };
+  const s = light(north, side, r, 28.61);
+  return { sky: kind, day: s.day, hour: s.hour };
 }
 
 /** Draws up the recipes of one level. `attempt` picks another house for a recipe that did not work out. */
@@ -217,7 +231,6 @@ export function draftRecipe(tier: Tier, index: number, attempt: number): Omit<Re
   const volumes = style.volumes ?? ['none'];
   const side: 1 | -1 = steady.chance(0.5) ? 1 : -1;
   const north = odds(steady, [90, 180, 270, 0], [4, 1.4, 1.8, 2.8]) + steady.pick([0, 0, 0, -12, 9, 15, -7]);
-  const sun = light(north, side, steady, 28.61);
   const around = m.around[turn % m.around.length]!;
   const yard: Recipe['yard'] = modest
     ? [round(r.range(1.8, 3.2), 0.1), round(r.range(1, 1.8), 0.1), round(r.range(1, 1.4), 0.1), round(r.range(1, 1.4), 0.1)]
@@ -235,7 +248,7 @@ export function draftRecipe(tier: Tier, index: number, attempt: number): Omit<Re
       ...(thin ? { parapet: 0.12 } : flat && modest && floors === 1 ? { parapet: 0.6 } : {}), solar: steady.chance(0.36) ? (modest ? 4 : luxury ? steady.int(12, 24) : steady.int(6, 12)) : 0,
       chimney: ['white-farmhouse', 'craftsman', 'nordic-black', 'georgian', 'colonial'].includes(style.id) && steady.chance(0.4),
     },
-    pool, north: ((north % 360) + 360) % 360, ...sun, sky: luxury && steady.chance(0.1) ? 'golden' : steady.chance(0.12) ? 'hazy' : 'clear', around,
+    pool, north: ((north % 360) + 360) % 360, ...weather(tier, north, side, new Rng(`sky:${tier}:${index}`)), around,
   };
 }
 

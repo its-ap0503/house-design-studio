@@ -5,6 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { buildDesign, describe, type Design } from '@/design/generate';
 import { faults } from '@/design/check';
+import { landscape } from '@/design/outside';
 import { COUNTS, Namer, draftRecipe } from '@/design/recipes';
 import { Rng } from '@/model/rng';
 import type { Tier } from '@/model/types';
@@ -34,6 +35,9 @@ for (const tier of ['modest', 'medium', 'luxury'] as const) {
       const twin = [d.facade, d.scheme, d.volume, d.floors, d.beds, Math.round(facts.area / 12)].join();
       if (twins.has(twin)) { note('twin'); continue; }
       twins.add(twin);
+      // The pool and the terrace come with the garden.
+      landscape(h, { seed: d.seed, pool: d.pool });
+      facts.has = describe(h).has;
       out.push({ ...d, name: namer.name(family, tier, new Rng(`name:${d.id}`)), ...facts });
       done = true;
     }

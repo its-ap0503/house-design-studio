@@ -92,6 +92,14 @@ export function designCameras(p: Project): CameraView[] {
 /** The front corner from where trees hide the least of the house. */
 export function bestCorner(p: Project): 'corner' | 'corner2' {
   const trees = Object.values(p.entities).filter((e): e is Item => e.kind === 'item' && /^(tree|palm|conifer|bamboo|banana)$/.test(e.type) && e.size[2] > 1.8);
+  // Trees in front of the house all stand on one side, so it is seen best from the other.
+  const foot = levelGeom(p, p.levels[0]!.id).footprint.flatMap((r) => r.outer);
+  if (foot.length) {
+    const front = Math.min(...foot.map((q) => q.y));
+    const mid = (Math.min(...foot.map((q) => q.x)) + Math.max(...foot.map((q) => q.x))) / 2;
+    const lean = trees.filter((e) => e.position.y < front + 1).reduce((s, e) => s + Math.sign(e.position.x - mid) * e.size[0] * e.size[2], 0);
+    if (Math.abs(lean) > 3) return lean < 0 ? 'corner' : 'corner2';
+  }
   const cost = (side: 'corner' | 'corner2'): number => {
     const v = houseCamera(p, side);
     const eye = { x: v.position[0], y: -v.position[2] };
@@ -131,7 +139,7 @@ export function makeDesign(d: Recipe, c: Choice = {}): Project | null {
 const TAGS: [string, (h: Shell) => boolean][] = [
   ['Pool', (h) => Object.values(h.project.entities).some((e) => e.kind === 'slab' && e.use === 'pool')],
   ...([['Courtyard', 'courtyard'], ['Garage', 'garage'], ['Car porch', 'porch'], ['Pooja room', 'pooja'], ['Home theatre', 'theatre'], ['Gym', 'gym'], ['Library', 'library'], ['Bar', 'bar'], ['Study', 'study'], ['Family lounge', 'family'], ['Double height', 'void'], ['Verandah', 'verandah'], ['Terrace', 'terrace'], ['Deck', 'deck']] as const)
-    .map(([name, type]): [string, (h: Shell) => boolean] => [name, (h) => h.places.some((p) => p.type === type)]),
+    .map(([name, type]): [string, (h: Shell) => boolean] => [name, (h) => h.places.some((p) => p.type === type) || (type === 'deck' && Object.values(h.project.entities).some((e) => e.kind === 'slab' && e.use === 'deck'))]),
   ['Balcony', (h) => h.balconies.length > 0],
   ['Solar panels', (h) => Object.values(h.project.entities).some((e) => e.kind === 'roof' && !!e.solar)],
 ];

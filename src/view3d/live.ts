@@ -10,7 +10,7 @@ import type { CameraView, Id, MaterialRef, Project, Vec3 } from '@/model/types';
 import { type Glow, glowOf } from '@/render/glow';
 import { packScene, roomKeyAt, zonesOf } from '@/render/pack';
 import type { Sky } from '@/render/sky';
-import { autoExposure } from '@/render/tonemap';
+import { LOOKS, autoExposure, autoLook } from '@/render/tonemap';
 import { type Frame, Tracer } from '@/render/tracer';
 import { bakeGrids, bakeReflection, lightGrids, skyTexture } from './light';
 import { MaterialShop, type RoomLight } from './materials';
@@ -111,6 +111,8 @@ export class LiveView {
   private skyEnv: THREE.Texture | null = null;
 
   private exposure = 0;
+  /** 0 when the camera is outside, 1 when it is in a room. */
+  private indoors = 0;
   private wanted: number | null = null;
   private metered = 0;
   private dirty = true;
@@ -488,6 +490,11 @@ export class LiveView {
       this.photoMix = Math.min(1, this.photoMix + dt * 4);
       again = true;
     }
+    const room = this.inRoom() ? 1 : 0;
+    if (room !== this.indoors) {
+      this.indoors = this.wanted === null || Math.abs(room - this.indoors) < 0.01 ? room : this.indoors + (room - this.indoors) * Math.min(1, dt * 7);
+      again = true;
+    }
     if (this.wanted !== null && Math.abs(this.wanted - this.exposure) > 0.01) {
       this.exposure += (this.wanted - this.exposure) * Math.min(1, dt * 7);
       again = true;
@@ -495,6 +502,13 @@ export class LiveView {
     if (this.dirty || again) this.draw();
     if (again) this.invalidate();
   };
+
+  /** Whether the camera stands in a room, which is developed in a calmer way than the sunny outside. */
+  private inRoom(): boolean {
+    const { x, y, z } = this.camera.position;
+    const l = this.ctx?.geoms.find((g) => y > g.level.elevation && y < g.level.elevation + g.clearHeight);
+    return !!l && roomKeyAt(this.ctx!, l.level.id, x, z) !== '';
+  }
 
   private lookThrough(): void {
     const c = this.camera;
@@ -555,7 +569,13 @@ export class LiveView {
     u.photo!.value = this.photo;
     (u.shadeTexel!.value as THREE.Vector2).set(1 / this.shade.width, 1 / this.shade.height);
     (u.maskTexel!.value as THREE.Vector2).set(1 / this.mask.width, 1 / this.mask.height);
-    u.exposure!.value = 2 ** (o.exposure ?? this.exposure + this.project!.settings.exposure);
+    const { look, exposure } = this.project!.settings;
+    const [out, inn] = [autoLook(false), autoLook(true)];
+    const mix = (a: number, b: number): number => a + (b - a) * this.indoors;
+    const [a, b] = look && look !== 'auto' ? [LOOKS[look], LOOKS[look]] : [LOOKS[out.look], LOOKS[inn.look]];
+    if (o.plain) (u.tone!.value as THREE.Vector3).set(1, LOOKS.natural.power, LOOKS.natural.sat);
+    else (u.tone!.value as THREE.Vector3).set(mix(a.slope, b.slope), mix(a.power, b.power), mix(a.sat, b.sat));
+    u.exposure!.value = 2 ** (o.exposure ?? this.exposure + exposure + mix(out.stops, inn.stops));
     u.shadeAmount!.value = o.shade ? 0.75 : 0;
     u.photoMix!.value = o.photo;
     u.plain!.value = o.plain ? 1 : 0;
