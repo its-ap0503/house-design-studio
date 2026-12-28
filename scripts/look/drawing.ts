@@ -5,6 +5,8 @@
  *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> section <a|b|all> [scale] [colour]
  *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> walls <room type> [scale] [colour]
  *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> sheets [A3] [ink|colour|blueprint] [first letters of the sheet id]
+ *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> pdf [A3] [ink|colour|blueprint] [first letters of the sheet id]
+ *   npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts <design> dxf [A3] [ink] [first letters of the sheet id]
  * `node scripts/look/shot.mjs out.png 1600 file.svg …` turns the result into a PNG.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,8 +16,10 @@ import { buildSite } from '@/build/site';
 import { type Design, makeDesign } from '@/design/generate';
 import { LOOKS } from '@/drawings/canvas';
 import { autoDimensions } from '@/drawings/dims';
+import { sheetDxf } from '@/drawings/dxf';
 import { drawElevation, elevationViews } from '@/drawings/elevation';
 import { openingMarks } from '@/drawings/marks';
+import { pdfFile } from '@/drawings/pdf';
 import { drawPlan, planBox } from '@/drawings/plan';
 import { drawSection, drawWall, sectionViews, wallViews } from '@/drawings/section';
 import { drawSheet, sheetSet } from '@/drawings/sheets';
@@ -52,7 +56,7 @@ if (what === 'plan') {
     console.log(v.name, v.compass, Math.round(performance.now() - start), 'ms', d.prims.length, d.finishes.map((f) => `${f.number} ${f.name}`).join('; '));
     save(`${id}-elevation-${v.id}`, toSvg([d], { box: { minX: d.box.minX - 0.5, maxX: d.box.maxX + 0.5, minY: d.box.minY - 0.3, maxY: d.box.maxY + 0.3 }, mm, look: LOOKS[colour ? 'colour' : 'ink'] }));
   }
-} else if (what === 'sheets') {
+} else if (what === 'sheets' || what === 'dxf') {
   // Every sheet, or only those whose id starts with the given word.
   const [size = 'A3', style = 'ink', only = ''] = rest;
   project.sheets = { ...project.sheets, size: size as 'A3', style: style as 'ink' };
@@ -62,8 +66,20 @@ if (what === 'plan') {
     const start = performance.now();
     const sheet = drawSheet(set, s.id);
     console.log(s.number, s.title, sheet.scale, Math.round(performance.now() - start), 'ms');
-    save(`${id}-${s.number}`, sheetSvg(sheet, LOOKS[style as 'ink']));
+    if (what === 'dxf') writeFileSync(`out/drawings/${id}-${s.number}.dxf`, sheetDxf(sheet, project.settings.units));
+    else save(`${id}-${s.number}`, sheetSvg(sheet, LOOKS[style as 'ink']));
   }
+} else if (what === 'pdf') {
+  const [size = 'A3', style = 'ink', only = ''] = rest;
+  project.sheets = { ...project.sheets, size: size as 'A3', style: style as 'ink' };
+  const set = sheetSet(new HouseBuilder(buildItem, buildSite).build(project));
+  const font = (name: string): Uint8Array => readFileSync(`src/assets/fonts/IBMPlexSansCondensed-${name}.ttf`);
+  const file = await pdfFile(LOOKS[style as 'ink'], { regular: font('Regular'), medium: font('Medium') }, { title: project.name });
+  for (const s of set.list) if (s.id.startsWith(only)) file.add(drawSheet(set, s.id));
+  const start = performance.now();
+  const bytes = await file.save();
+  writeFileSync(`out/drawings/${id}.pdf`, bytes);
+  console.log(`out/drawings/${id}.pdf`, Math.round(bytes.length / 1024), 'kB, saved in', Math.round(performance.now() - start), 'ms');
 } else if (what === 'section') {
   const built = new HouseBuilder(buildItem, buildSite).build(project);
   const mm = Number(rest[1] ?? 50) / 1000;

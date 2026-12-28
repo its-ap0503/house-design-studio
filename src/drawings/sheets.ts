@@ -561,8 +561,10 @@ function sectionMark(v: SectionView, b: Box2, mm: number, t: number): Prim[] {
     const m = mad(e, dir, 2.9 * mm * t);
     const r = 2.5 * mm * t;
     out.push({ k: 'line', a: mad(e, dir, -4 * mm * t), b: e, pen });
-    out.push({ k: 'path', closed: true, pts: [mad(m, v.ahead, r * 1.75), mad(m, d, r * 1.1), mad(m, d, -r * 1.1)], pen: { ...pen, weight: 0.18 }, fill: { color: 'accent' } });
+    // The arrow ends at the circle instead of running under it, since CAD drawings have no paper to cover it with.
+    const rim = Array.from({ length: 9 }, (_, i) => { const a = ((i - 4) / 4) * 0.92; return mad(mad(m, v.ahead, Math.cos(a) * r), d, Math.sin(a) * r); });
     out.push({ k: 'arc', c: m, r, from: 0, to: Math.PI * 2, pen: { ...pen, weight: 0.25 }, fill: { color: 'paper' } });
+    out.push({ k: 'path', closed: true, pts: [mad(m, v.ahead, r * 1.7), ...rim], pen: { ...pen, weight: 0.18 }, fill: { color: 'accent' } });
     out.push({ k: 'text', at: m, text: v.label, size: 2 * t, bold: true, align: 'center', base: 'middle', pen });
   }
   return out;
