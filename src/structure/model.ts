@@ -201,16 +201,18 @@ export function frameModel(house: HouseContext): FrameModel {
     // Steel beams that end on another beam are bolted to its web and turn freely there. Where no beam runs on past the spot, those in
     // one line are joined stiffly, or all of them when none is: with every end free to turn, nothing would hold the spot up.
     const wayOf = (m: Member): Vec2 => beamEnds(m.entity as Beam).d;
+    const lined = (o: Member, q: Member): boolean => q !== o && Math.abs(cross(wayOf(o), wayOf(q))) < 0.05;
+    // A beam that sticks out from its only support would swing down if it could turn there. It runs on into the beam in line with it.
+    const swings = new Set(beamsOn[floor]!.filter((m) => m.nodes.filter((n, i) => m.onColumn[i] || beamsOn[floor]!.some((o) => o !== m && o.nodes.includes(n))).length < 2));
     for (const m of beamsOn[floor]!) {
-      if ((m.entity as Beam).shape !== 'steel') continue;
-      // A beam that sticks out from its only support would swing down if it could turn there.
-      if (m.nodes.filter((n, i) => m.onColumn[i] || beamsOn[floor]!.some((o) => o !== m && o.nodes.includes(n))).length < 2) continue;
+      if ((m.entity as Beam).shape !== 'steel' || swings.has(m)) continue;
       for (const [end, i] of [[0, 0], [1, m.nodes.length - 1]] as const) {
         if (m.onColumn[i] || !m.held[end]) continue;
         const others = beamsOn[floor]!.filter((o) => o !== m && o.nodes.includes(m.nodes[i]!));
+        if (others.some((o) => swings.has(o) && lined(m, o))) continue;
         const through = others.some((o) => o.nodes[0] !== m.nodes[i] && o.nodes[o.nodes.length - 1] !== m.nodes[i]);
         const meets = [m, ...others];
-        const inLine = (o: Member): boolean => meets.some((q) => q !== o && Math.abs(cross(wayOf(o), wayOf(q))) < 0.05);
+        const inLine = (o: Member): boolean => meets.some((q) => lined(o, q));
         if (!through && (inLine(m) || !meets.some(inLine))) continue;
         const bar = bars[m.bars[end ? m.bars.length - 1 : 0]!]!;
         if (end) bar.pinB = true;
