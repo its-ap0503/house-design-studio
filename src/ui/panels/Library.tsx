@@ -1,14 +1,16 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
-import { Baseline, Columns3, Fence, Minus, MoveHorizontal, RectangleHorizontal, Scan, Search, Slice, SquareDashed, StickyNote } from 'lucide-react';
+import { Baseline, Columns3, Fence, Minus, MoveHorizontal, RectangleHorizontal, Scan, Search, Slice, SquareDashed, StickyNote, WandSparkles } from 'lucide-react';
 import { GROUPS, VARIANTS, type Variant } from '@/catalog/items/variants';
 import { OPENING_STYLES } from '@/catalog/openings';
+import { SERVICES } from '@/drawings/services';
 import { ROOF_LABELS, SLAB_DEFAULTS, STAIR_LABELS } from '@/model/create';
 import { material } from '@/catalog/materials';
-import type { MaterialRef, RoofStyle, SlabUse, StairShape } from '@/model/types';
+import type { MaterialRef, RoofStyle, ServiceType, SlabUse, StairShape } from '@/model/types';
 import { type LeftPanel, type Tool, getState, setState, setTool, useStore } from '@/store/store';
-import { Section } from '../kit';
+import { Button, Section } from '../kit';
 import { itemPicture, openingPicture, swatchStyle, useSwatches } from '../pictures';
-import { GlyphOf } from './glyphs';
+import { removePoints, setOutPointsNow, usePoints } from '../points';
+import { GlyphOf, PointGlyph } from './glyphs';
 import { Layers } from './Layers';
 import { MaterialBrowser } from './Materials';
 import { Styles } from './Styles';
@@ -97,6 +99,7 @@ function Build() {
           <ToolTile tool={{ id: 'beam' }} label="Beam"><Minus size={28} strokeWidth={4} /></ToolTile>
         </div>
       </Section>
+      <Points />
       <Section title="Notes and measures" id="b-notes">
         <div className="tiles" style={{ padding: 0 }}>
           <ToolTile tool={{ id: 'dimension' }} label="Dimension"><MoveHorizontal size={24} strokeWidth={1.5} /></ToolTile>
@@ -106,6 +109,23 @@ function Build() {
         </div>
       </Section>
     </div>
+  );
+}
+
+/** Sockets, switches, lamps, taps and drains: all at once, or one by one. */
+function Points() {
+  const { there, stale } = usePoints();
+  return (
+    <Section title="Electricity and water" id="b-points" start={false}>
+      <p className="note" style={{ margin: '0 0 8px' }}>{!there ? 'The app can mark every switch, socket, lamp, tap and drain for you. Change any of them afterwards.' : stale ? 'Rooms or furniture have changed since the points were set out. What you placed or moved yourself stays.' : `${there} points are on the plans. Drag them, or add more below.`}</p>
+      <div className="btn-row" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+        <Button small kind={!there || stale ? 'primary' : ''} icon={<WandSparkles size={14} />} onClick={setOutPointsNow}>{there ? 'Set out again' : 'Set out all points'}</Button>
+        {there > 0 && <Button small onClick={removePoints}>Remove all</Button>}
+      </div>
+      <div className="tiles" style={{ padding: 0 }}>
+        {(Object.keys(SERVICES) as ServiceType[]).map((t) => <ToolTile key={t} tool={{ id: 'service', type: t }} label={SERVICES[t].label}><PointGlyph type={t} /></ToolTile>)}
+      </div>
+    </Section>
   );
 }
 

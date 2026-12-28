@@ -4,7 +4,8 @@ import { itemDef } from '@/catalog/items';
 import { material } from '@/catalog/materials';
 import { openingStyle } from '@/catalog/openings';
 import type { HouseContext } from '@/build/house';
-import type { Id, Project, RailingStyle } from '@/model/types';
+import { SERVICES } from '@/drawings/services';
+import type { Id, Project, RailingStyle, ServiceType } from '@/model/types';
 import type { Measures } from './measure';
 
 /* What the house costs to build, from its own measurements. Every rate can be changed by the user. */
@@ -239,8 +240,13 @@ export function houseCost(ctx: Pick<HouseContext, 'project' | 'byKind'>, m: Meas
   const indoor = rooms.filter((r) => !r.open);
   const spots = byKind.room.reduce((s, r) => s + (r.ceilingDesign?.downlights ?? 0), 0);
   const panels = m.roofs.reduce((s, r) => s + r.solar, 0);
+  // Counted point by point once they are on the plans, and by the floor area before that.
+  const points = byKind.service.filter((s) => !s.hidden && SERVICES[s.type].group !== 'water' && s.type !== 'db');
+  const wiring = points.length
+    ? by(points, (s) => s.type, () => 1).map(([t, n]) => { const q = SERVICES[t as ServiceType]; return line(`point:${t}`, n, { name: `${q.label}, wired`, unit: 'no', rate: q.cost, ids: points.filter((s) => s.type === t).map((s) => s.id) }); }).sort((a, b) => b.cost - a.cost)
+    : [line('wiring', indoor.reduce((s, r) => s + r.area, 0))];
   group('power', 'Electricity and lights', [
-    line('wiring', indoor.reduce((s, r) => s + r.area, 0)), line('board', m.builtUp > 1 ? 1 : 0, { rate: round(RATES.board!.rate + m.builtUp * 160) }), line('downlight', spots), ...pieces((t, g) => FIXED_POWER.has(t) || (g === 'Lighting' && !['floor-lamp', 'table-lamp', 'garden-light', 'string-lights'].includes(t))),
+    ...wiring, line('board', m.builtUp > 1 ? 1 : 0, { rate: round(RATES.board!.rate + m.builtUp * 160) }), line('downlight', spots), ...pieces((t, g) => FIXED_POWER.has(t) || (g === 'Lighting' && !['floor-lamp', 'table-lamp', 'garden-light', 'string-lights'].includes(t))),
     line('solar', panels * PANEL_KW, { ids: m.roofs.filter((r) => r.solar).map((r) => r.id) }),
   ]);
   group('kitchen', 'Kitchen fittings', pieces((t) => FIXED_KITCHEN.has(t)));

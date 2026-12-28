@@ -20,6 +20,7 @@ import { type OpeningKind, openingMarks } from './marks';
 import { type Body, INK, type Key, PAPER, type Placed, type View, drawArea, fit, grade, line, scaleText, scalesOf, shrink, split, text, viewTitle, TITLE_HIGH, type Grid } from './paper';
 import { type Drawn, type PlanOptions, drawPlan, planBox } from './plan';
 import { type Fill, type Pen, type Prim, primBounds, transformPrims } from './prims';
+import { serviceSheets } from './service-plans';
 import { type SectionView, WALL_ROOMS, drawSection, drawWall, sectionViews, wallViews } from './section';
 import { drawOpening } from './schedule';
 import { structureSheets } from './structure';
@@ -27,7 +28,7 @@ import { type Column, table } from './table';
 import { textWidth, wrapText } from './textwidth';
 import { type Finish, heightMarks, heightText } from './upright';
 
-export type SheetGroup = 'General' | 'Plans' | 'Elevations' | 'Sections' | 'Rooms' | 'Schedules' | 'Structure';
+export type SheetGroup = 'General' | 'Plans' | 'Elevations' | 'Sections' | 'Rooms' | 'Schedules' | 'Structure' | 'Wiring and water';
 
 export interface SheetInfo {
   id: string;
@@ -206,6 +207,11 @@ export function sheetSet(built: Built): SheetSet {
     for (let i = 0; i * per < rows.length; i++) add(`items-${i + 1}`, `A-8${3 + i}`, rows.length > per ? `Furniture and fittings ${i + 1}` : 'Furniture and fittings', 'Schedules', () => ({ free: (a) => furnitureSheet(rows.slice(i * per, (i + 1) * per), a, t, per) }));
   }
   for (const s of structureSheets(ctx, area, { units, t, colour })) add(s.id, s.number, s.title, 'Structure', s.make);
+  const services = serviceSheets(ctx, area, { units, t, colour }, {
+    behind: (g, mm, all) => keep(g, drawPlan(project, g.level.id, planOptions(mm, { rooms: 'none', walls: 'solid', labels: false, dimensions: false })), (e) => all || ['Bathroom', 'Kitchen'].includes(itemDef(e.type)?.group ?? '')).flatMap((d) => d.prims),
+    view: (g, title, make) => planView(g, title, 'overall', make),
+  });
+  for (const s of services) add(s.id, s.number, s.title, 'Wiring and water', s.make);
   const set: SheetSet = { built, project, settings, list, makers, areas };
   return set;
 }

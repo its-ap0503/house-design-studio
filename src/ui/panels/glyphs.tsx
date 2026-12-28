@@ -3,7 +3,8 @@ import { roofLines, roofPlanes } from '@/geometry/roof';
 import { bounds } from '@/geometry/polygon';
 import { newStair } from '@/model/create';
 import { createProject } from '@/model/defaults';
-import type { Column, RoofStyle, StairShape, Vec2 } from '@/model/types';
+import { serviceSymbol } from '@/drawings/services';
+import type { Column, RoofStyle, ServiceType, StairShape, Vec2 } from '@/model/types';
 
 type Kind =
   | { kind: 'wall'; t: number; hatch?: boolean }
@@ -79,4 +80,20 @@ function fit(pts: Vec2[]): (p: Vec2) => Vec2 {
   const b = bounds(pts);
   const k = 40 / Math.max(b.maxX - b.minX, b.maxY - b.minY);
   return (p) => ({ x: 24 + (p.x - (b.minX + b.maxX) / 2) * k, y: 24 - (p.y - (b.minY + b.maxY) / 2) * k });
+}
+
+/** The drawing symbol of a socket, a lamp or a tap. */
+export function PointGlyph({ type, size = 34 }: { type: ServiceType; size?: number }) {
+  const at = (p: Vec2): string => `${(p.x * 100).toFixed(1)} ${(-p.y * 100).toFixed(1)}`;
+  const colour = (c: string | undefined): string => (c === 'paper' ? 'none' : 'currentColor');
+  return (
+    <svg width={size} height={size} viewBox="-22 -22 44 44" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+      {serviceSymbol(type, 1.1).map((p, i) => {
+        if (p.k === 'line') return <path key={i} d={`M${at(p.a)}L${at(p.b)}`} />;
+        if (p.k === 'path') return <path key={i} d={`M${p.pts.map(at).join('L')}${p.closed ? 'Z' : ''}`} fill={p.fill ? colour(p.fill.color) : 'none'} stroke={p.pen ? undefined : 'none'} />;
+        if (p.k === 'arc') return <circle key={i} cx={p.c.x * 100} cy={-p.c.y * 100} r={p.r * 100} fill={p.fill ? colour(p.fill.color) : 'none'} />;
+        return p.k === 'text' ? <text key={i} x={0} y={0} fontSize={13} fontWeight={600} fill="currentColor" stroke="none" textAnchor="middle" dominantBaseline="central">{p.text}</text> : null;
+      })}
+    </svg>
+  );
 }

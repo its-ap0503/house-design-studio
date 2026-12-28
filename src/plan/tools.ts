@@ -3,14 +3,16 @@ import { itemDef, itemSymbol } from '@/catalog/items';
 import { material } from '@/catalog/materials';
 import { openingStyle, openingSymbol } from '@/catalog/openings';
 import { transformPrims } from '@/drawings/prims';
+import { SERVICES, serviceSymbol } from '@/drawings/services';
 import { levelGeom } from '@/geometry/level';
-import { bounds, ccw, orientedRect, pointInRing, ringArea } from '@/geometry/polygon';
+import { bounds, ccw, orientedRect, pointInRegion, pointInRing, ringArea } from '@/geometry/polygon';
 import { angleOf, cross, deg, dist, dot, fromAngle, mad, mid, norm, norm360, perp, rad, rotate, round, sub } from '@/geometry/vec';
 import { WALL_DEFAULTS } from '@/model/draft';
-import { newBeam, newColumn, newDimension, newItem, newOpening, newRailing, newRoof, newSection, newSlab, newStair, newText } from '@/model/create';
+import { newBeam, newColumn, newDimension, newItem, newOpening, newRailing, newRoof, newSection, newService, newSlab, newStair, newText } from '@/model/create';
 import { get, isJoined, outline, splitWall, translate, wallsOf } from '@/model/edit';
-import type { Id, Item, Project, Vec2 } from '@/model/types';
+import type { Id, Item, Project, ServicePoint, Vec2 } from '@/model/types';
 import { formatArea, formatLength, parseLength } from '@/model/units';
+import { heightFor, spotAt } from '@/services/walls';
 import { type PaintTarget, addWall, applyMaterial, riders, roomAtPoint, surfaceAt } from '@/store/actions';
 import { type Tool, begin, drag, edit, end, getState, openDialog, setState, setTool, toast } from '@/store/store';
 import type { PlanEditor } from './editor';
@@ -654,6 +656,101 @@ class ColumnTool extends Base {
   }
 }
 
+/** What a switch board can turn on. */
+const SWITCHED = new Set<ServicePoint['type']>(['light-point', 'fan-point', 'exhaust']);
+const switchedOn = (p: Project, levelId: Id): ServicePoint[] => Object.values(p.entities).filter((e): e is ServicePoint => e.kind === 'service' && e.levelId === levelId && SWITCHED.has(e.type));
+
+class ServiceTool extends Base {
+  override hint: string;
+  private at: { position: Vec2; rotation: number; wall: boolean } | null = null;
+  private guides: PointSnap['guides'] = [];
+  private turned = 0;
+  private last: Pt | null = null;
+  constructor(ed: PlanEditor, private readonly type: ServicePoint['type']) {
+    super(ed);
+    this.hint = `Click to put down: ${SERVICES[type].label.toLowerCase()}. It holds on to walls, Alt places it freely. Esc when done.`;
+  }
+  move(e: Pt): void {
+    this.last = e;
+    const spot = spotAt(levelGeom(project(), level()), this.type, e.p, { off: e.alt || !this.ed.snapping, rotation: this.turned });
+    const s = spot.wall ? null : this.snap(e);
+    this.at = s ? { ...spot, position: s.p } : spot;
+    this.guides = s?.guides ?? [];
+  }
+  down(e: Pt): void {
+    this.move(e);
+    const { position, rotation } = this.at!;
+    const s = newService(level(), this.type, position, rotation);
+    const geom = levelGeom(project(), level());
+    s.z = heightFor(geom, this.type);
+    const room = geom.rooms.find((r) => pointInRegion(position, r.region));
+    const lamps = room ? switchedOn(project(), level()).filter((q) => pointInRegion(q.position, room.region)) : [];
+    // A new switch works the lamps of its room, and a new lamp goes on with the others there.
+    if (this.type === 'switch' && lamps.length) s.link = lamps.map((q) => q.id);
+    const boards = SWITCHED.has(this.type) && room ? Object.values(project().entities).filter((q): q is ServicePoint => q.kind === 'service' && q.type === 'switch' && q.levelId === level()
+      && (lamps.length ? lamps.some((l) => q.link?.includes(l.id)) : pointInRegion(q.position, room.region))).map((q) => q.id) : [];
+    edit(`Add ${SERVICES[this.type].label.toLowerCase()}`, (p) => {
+      p.entities[s.id] = s;
+      for (const id of boards) { const b = get(p, id, 'service')!; b.link = [...(b.link ?? []), s.id]; }
+    });
+  }
+  key(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey || (e.key.toLowerCase() !== 'r' && e.code !== 'Space')) return false;
+    this.turned = norm360(this.turned + (e.shiftKey ? -90 : 90));
+    if (this.last) this.move(this.last);
+    return true;
+  }
+  draw(o: Overlay): void {
+    if (!this.at) return;
+    this.ed.sketch(transformPrims(serviceSymbol(this.type, symbolScale(this.ed.mm)), this.at.position, rad(this.at.rotation)), o.c.ghost);
+    o.guides(this.guides);
+  }
+}
+
+const symbolScale = (mm: number): number => Math.max(0.7, Math.min(1.6, mm / 0.1));
+
+/** Lines from a switch board to what it turns on. */
+function drawLinks(o: Overlay, board: ServicePoint, colour: string): void {
+  for (const id of board.link ?? []) {
+    const q = project().entities[id];
+    if (q?.kind !== 'service' || q.levelId !== board.levelId) continue;
+    o.line(board.position, q.position, colour, 1.2, [5, 4]);
+    o.dot(q.position, 4, o.c.paper, colour);
+  }
+}
+
+class LinkTool extends Base {
+  override hint = 'Click the lamps and fans that this switch board should turn on or no longer turn on. Esc when done.';
+  override cursor = 'pointer';
+  private hot: ServicePoint | null = null;
+  constructor(ed: PlanEditor, private readonly board: Id) {
+    super(ed);
+  }
+  move(e: Pt): void {
+    this.hot = null;
+    let d = Math.max(0.25, this.ed.tol * 1.5);
+    for (const q of switchedOn(project(), level())) if (dist(q.position, e.p) < d) { d = dist(q.position, e.p); this.hot = q; }
+  }
+  down(e: Pt): void {
+    this.move(e);
+    const id = this.hot?.id;
+    if (!id) return;
+    edit('Change what a switch turns on', (p) => {
+      const b = get(p, this.board, 'service');
+      if (!b) return;
+      b.link = b.link?.includes(id) ? b.link.filter((q) => q !== id) : [...(b.link ?? []), id];
+      delete b.auto;
+    });
+  }
+  draw(o: Overlay): void {
+    const b = get(project(), this.board, 'service');
+    if (!b) return;
+    drawLinks(o, b, o.c.pick);
+    o.square(b.position, 10, 0, o.c.pick);
+    if (this.hot) o.dot(this.hot.position, 7, o.c.paper, o.c.ghost, 2.5);
+  }
+}
+
 class DimensionTool extends Base {
   override hint = 'Click two points, then click where the dimension should stand.';
   private a: Vec2 | null = null;
@@ -941,6 +1038,19 @@ class SelectTool extends Base {
         return;
       }
     }
+    if (lead.kind === 'service' && single) {
+      const q = { x: lead.position.x + raw.x, y: lead.position.y + raw.y };
+      const spot = spotAt(levelGeom(base, l), lead.type, q, { off: opt.off, rotation: lead.rotation });
+      const s = spot.wall || opt.off ? null : snapPoint(base, l, q, { tol: this.ed.tol, grid: this.ed.grid, ignore: new Set(m.ids) });
+      this.feedback.guides = s?.guides ?? [];
+      drag((d) => {
+        const t = get(d, lead.id, 'service')!;
+        t.position = s?.p ?? spot.position;
+        t.rotation = spot.rotation;
+        delete t.auto;
+      });
+      return;
+    }
     if (lead.kind === 'dimension' && single) {
       const n = perp(norm(sub(lead.b, lead.a)));
       drag((d) => { get(d, lead.id, 'dimension')!.offset = round(lead.offset + dot(raw, n), 0.05); });
@@ -1035,6 +1145,7 @@ class SelectTool extends Base {
 
   draw(o: Overlay): void {
     const f = this.feedback;
+    for (const id of getState().selection) { const e = project().entities[id]; if (e?.kind === 'service' && e.link?.length && getState().prefs.plan.services) drawLinks(o, e, o.c.pick); }
     o.guides(f.guides);
     for (const m of f.measures) o.measure(m.a, m.b, len(dist(m.a, m.b)), { off: m.off });
     if (f.tag) o.tag(f.tag.at, f.tag.text);
@@ -1084,6 +1195,8 @@ export function makeTool(ed: PlanEditor, t: Tool): PlanTool {
     case 'measure': return new MeasureTool(ed);
     case 'calibrate': return new CalibrateTool(ed, t.underlay);
     case 'paint': return new PaintTool(ed, t.material);
+    case 'service': return new ServiceTool(ed, t.type);
+    case 'link': return new LinkTool(ed, t.board);
   }
 }
 

@@ -10,7 +10,7 @@ import { bounds, innerPoint, pointInRegion } from '@/geometry/polygon';
 import { add, dist, dot, mad, mul, rad, rotate, sub } from '@/geometry/vec';
 import { newId } from '@/model/ids';
 import type { Id, Item, Opening, Project, RoomType, ServicePoint, ServiceType, Vec2 } from '@/model/types';
-import { Walls } from './walls';
+import { Walls, nearestFace } from './walls';
 
 /*
  * Sets out the electrical and water points of a house from its rooms and furniture, the way an electrician and a plumber would
@@ -47,6 +47,7 @@ interface Space {
   items: Item[];
   /** Lamps and fans that the switches of this room turn on. */
   lights: ServicePoint[];
+  doors: { at: Vec2; width: number }[];
 }
 
 /** Where a point of an item lies in the house: x to the right along its back, y from its middle towards the back. */
@@ -66,9 +67,19 @@ export function setOutPoints(ctx: HouseContext): ServicePoint[] {
   const doors = ctx.byKind.opening.filter((o) => !o.hidden && o.type !== 'window');
   const spaces: Space[] = ctx.geoms.flatMap((g) => g.rooms.filter((r) => !r.room?.hidden).map((r): Space => {
     const inside = items.filter((i) => i.levelId === g.level.id && pointInRegion(i.position, r.region));
-    return { g, r, type: r.room?.roomType ?? 'other', walls: new Walls(g, r.faces, inside), items: inside, lights: [] };
+    const swings = doors.filter((o) => o.type === 'door' && g.walls.has(o.wallId)).flatMap((o) => {
+      const w = g.walls.get(o.wallId)!;
+      const p = mad(w.wall.a, w.dir, o.t);
+      const side = o.flipSide ? 1 : -1;
+      if (!pointInRegion(mad(p, w.normal, side * (w.half + 0.2)), r.region)) return [];
+      const two = openingStyle(o.style).leaves >= 2;
+      return (two ? [-1, 1] : [o.flipHand ? 1 : -1]).map((k) => ({ at: mad(mad(p, w.dir, (k * o.width) / 2), w.normal, side * w.half), reach: two ? o.width / 2 : o.width, wallId: o.wallId, middle: p }));
+    });
+    return { g, r, type: r.room?.roomType ?? 'other', walls: new Walls(g, r.faces, inside, swings), items: inside, lights: [], doors: doors.filter((o) => g.walls.has(o.wallId)).map((o) => { const w = g.walls.get(o.wallId)!; return { at: mad(w.wall.a, w.dir, o.t), width: o.width }; }) };
   }));
   const outer = ctx.geoms.map((g) => new Walls(g, g.groups.flatMap((q) => q.faces).filter((f) => f.space === 'outside'), []));
+  // The bell and the camera keep clear of the lamps beside the door.
+  for (const i of items) if (itemDef(i.type)?.mount === 'wall') outer[ctx.geoms.findIndex((g) => g.level.id === i.levelId)]?.block(i.position);
   const at = (g: LevelGeom, id: string): Space | undefined => spaces.find((s) => s.g === g && s.r.id === id);
   const top = (s: Space): number => s.g.clearHeight;
 
@@ -122,7 +133,8 @@ export function setOutPoints(ctx: HouseContext): ServicePoint[] {
         s.lights.push(put(id, 'light-point', hung ? i.position : onItem(i, 0, 0), i.rotation, hung ? high : i.z + i.size[2] / 2, { serves: i.id, watts: Math.max(5, Math.round((i.light?.lumens ?? def!.light?.lumens ?? 800) / 90)) }));
       }
     }
-    for (const p of roomSpots(r)) s.lights.push(put(id, 'light-point', p, 0, high, { watts: 7 }));
+    // A spot right beside a lamp of its own would only cost a second hole.
+    for (const p of roomSpots(r)) if (!s.lights.some((q) => q.type === 'light-point' && dist(q.position, p) < 0.3)) s.lights.push(put(id, 'light-point', p, 0, high, { watts: 7 }));
     if (r.room?.open === 'below' || (s.type === 'lift' && s.lights.length)) continue;
     const middle = pointInRegion(r.center, r.region) ? r.center : innerPoint(r.region).point;
     if (!s.lights.some((q) => q.type === 'light-point')) {
@@ -321,10 +333,12 @@ export function setOutPoints(ctx: HouseContext): ServicePoint[] {
   };
   for (const s of spaces) {
     let traps = 0;
+    // Without a heater in the room or on the roof a basin has cold water only.
+    const warm = solar || out.some((q) => q.type === 'geyser-point' && q.levelId === s.g.level.id && pointInRegion(q.position, s.r.region));
     for (const i of s.items) {
       const w = i.size[0];
       if (i.type === 'wc') { pipe(s, 'water', i, -0.22, 0.25); pipe(s, 'drain', i, 0, 0.15); } else if (i.type === 'vanity' || i.type === 'basin') {
-        for (const x of w > 1.35 ? [-w / 4, w / 4] : [0]) { pipe(s, 'water', i, x - 0.1, 0.55); pipe(s, 'hot-water', i, x + 0.1, 0.55); pipe(s, 'drain', i, x, 0.5); }
+        for (const x of w > 1.35 ? [-w / 4, w / 4] : [0]) { pipe(s, 'water', i, x - 0.1, 0.55); if (warm) pipe(s, 'hot-water', i, x + 0.1, 0.55); pipe(s, 'drain', i, x, 0.5); }
       } else if (i.type === 'shower') { pipe(s, 'water', i, -0.1, 1.1); pipe(s, 'hot-water', i, 0.1, 1.1); pipe(s, 'floor-trap', i, 0, 0, 0); traps++; } else if (i.type === 'bathtub' || i.type === 'jacuzzi') {
         const x = w / 2 - 0.25;
         pipe(s, 'water', i, x - 0.1, 0.6); pipe(s, 'hot-water', i, x + 0.1, 0.6); pipe(s, 'drain', i, x, 0.05);
@@ -370,20 +384,6 @@ export function setOutPoints(ctx: HouseContext): ServicePoint[] {
   return out;
 }
 
-/** The point of the walls nearest to a place. */
-function nearestFace(faces: readonly WallFace[], at: Vec2): { p: Vec2; n: Vec2; rotation: number; d: number } | null {
-  let best: { p: Vec2; n: Vec2; rotation: number; d: number } | null = null;
-  for (const f of faces) {
-    const l = dist(f.p0, f.p1);
-    if (l < 0.1) continue;
-    const dir = mul(sub(f.p1, f.p0), 1 / l);
-    const p = mad(f.p0, dir, Math.min(l, Math.max(0, dot(sub(at, f.p0), dir))));
-    const d = dist(p, at);
-    if (!best || d < best.d) best = { p, n: { x: dir.y, y: -dir.x }, rotation: Math.round((Math.atan2(dir.y, dir.x) * 180) / Math.PI), d };
-  }
-  return best;
-}
-
 /** A corner of a room with nothing standing on it, as far as possible from its door: where the floor falls to. */
 function freeCorner(s: Space, inset: number, used: readonly Vec2[] = []): Vec2 | null {
   const ring = s.r.region.outer;
@@ -397,14 +397,57 @@ function freeCorner(s: Space, inset: number, used: readonly Vec2[] = []): Vec2 |
     const near = Math.min(3, ...s.items.filter((k) => !itemDef(k.type)?.flat && itemDef(k.type)?.mount !== 'ceiling').map((k) => Math.max(0, dist(k.position, p) - Math.min(k.size[0], k.size[1]) / 2)));
     const outside = s.r.faces.some((f) => s.g.walls.get(f.wallId)?.wall.role !== 'interior' && dist(q, f.p0) + dist(q, f.p1) < dist(f.p0, f.p1) + 0.05) ? 0.8 : 0;
     const apart = used.length ? Math.min(...used.map((u) => dist(u, p))) : 0;
-    const v = near + outside + apart * 2;
+    // Nobody should step over it in the doorway or have it under an open door.
+    const door = s.doors.some((d) => dist(d.at, p) < d.width + 0.15) ? 1.6 : 0;
+    // Under a tub or in the shower, which has one already, it would be of no use.
+    const under = s.items.some((k) => { const q = rotate(sub(p, k.position), -rad(k.rotation)); return itemDef(k.type)?.mount !== 'ceiling' && Math.abs(q.x) < k.size[0] / 2 && Math.abs(q.y) < k.size[1] / 2; }) ? 1.2 : 0;
+    const v = near + outside + apart * 2 - door - under;
     if (!best || v > best.v) best = { p, v };
   }
   return best?.p ?? null;
 }
 
-/** Puts new points into the project in place of those the app set out before. Points placed by hand stay. */
+/** Says in short which rooms, doors and furniture a house has, to notice when points no longer fit it. */
+export function pointsMark(p: Project): string {
+  let h = 0x811c9dc5;
+  const put = (...v: unknown[]): void => {
+    const t = JSON.stringify(v);
+    for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
+  };
+  put(p.site.roadSide, p.levels.map((l) => [l.id, l.height]));
+  for (const e of Object.values(p.entities)) {
+    if (e.kind === 'wall') put(e.id, e.a, e.b, e.thickness, e.role);
+    else if (e.kind === 'opening') put(e.id, e.wallId, e.t, e.width, e.height, e.sill, e.style, e.flipSide, e.flipHand, e.hidden);
+    else if (e.kind === 'room') put(e.id, e.roomType, e.open, e.hidden);
+    else if (e.kind === 'item') put(e.id, e.type, e.position, e.rotation, e.size, e.options, e.hidden);
+  }
+  return h.toString(36);
+}
+
+/**
+ * Puts new points into the project in place of those the app set out before. Points changed or placed by hand stay, and the app
+ * does not add a second one beside them. A point that is still wanted keeps its id, so switches go on working their lamps.
+ */
 export function applyPoints(p: Project, points: readonly ServicePoint[]): void {
-  for (const [id, e] of Object.entries(p.entities)) if (e.kind === 'service' && e.auto) delete p.entities[id];
-  for (const e of points) p.entities[e.id] = e;
+  const old = Object.values(p.entities).filter((e): e is ServicePoint => e.kind === 'service');
+  const pairs = points.flatMap((n) => old.filter((o) => o.type === n.type && o.levelId === n.levelId && o.serves === n.serves).map((o) => ({ n, o, d: dist(o.position, n.position) })).filter((q) => q.d < (q.n.serves ? 4 : 1.5)));
+  const same = new Map<Id, ServicePoint>();
+  const used = new Set<Id>();
+  for (const { n, o } of pairs.sort((a, b) => a.d - b.d)) {
+    if (same.has(n.id) || used.has(o.id)) continue;
+    same.set(n.id, o);
+    used.add(o.id);
+  }
+  const byHand = (e: ServicePoint): boolean => !e.auto || Boolean(e.locked);
+  for (const e of old) if (!byHand(e)) delete p.entities[e.id];
+  for (const n of points) {
+    const o = same.get(n.id);
+    if (o && byHand(o)) continue;
+    const e: ServicePoint = { ...n, id: o?.id ?? n.id };
+    if (o?.hidden) e.hidden = true;
+    if (n.link) e.link = n.link.map((id) => same.get(id)?.id ?? id);
+    p.entities[e.id] = e;
+  }
+  for (const e of old) if (byHand(e) && e.link?.some((id) => !p.entities[id])) (p.entities[e.id] as ServicePoint).link = e.link.filter((id) => p.entities[id]);
+  p.services = { setOutFor: pointsMark(p) };
 }

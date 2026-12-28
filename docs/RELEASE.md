@@ -3,7 +3,7 @@ choose *More info*, then *Run anyway*. No administrator is needed. The *portable
 
 - 1,060 furnished homes to start from, every part of them can be changed
 - Plan and 3D side by side, tracing of PDF plans and pictures
-- Structure to Indian, American or European codes, blueprints as PDF and DXF
+- Structure to Indian, American or European codes, wiring and water set out in one press, blueprints as PDF and DXF
 - Photos up to 8K, 360° pictures and films, with or without a graphics card
 - Cost, daylight, heat, sound, vastu, power and water at a glance
 

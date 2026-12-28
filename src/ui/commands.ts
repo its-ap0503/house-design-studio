@@ -7,6 +7,7 @@ import { saveModel } from './model3d';
 import { newLevel } from './panels/Layers';
 import { fitActive } from './menus';
 import { panes } from './panes';
+import { setOutPointsNow } from './points';
 import { setMode } from './ViewPane';
 
 export interface Command {
@@ -88,6 +89,7 @@ export const COMMANDS: Command[] = [
   { id: 'section', label: 'Section line', group: 'Draw', run: () => take({ id: 'section' }), words: 'cut' },
   { id: 'paint', label: 'Paint with the last finish', group: 'Draw', keys: 'P', run: () => { take({ id: 'paint', material: last.paint }); setState({ leftPanel: 'materials' }); }, words: 'material colour' },
   { id: 'furnish', label: 'Furnish rooms automatically', group: 'Draw', run: () => openDialog('furnish', {}), words: 'furniture auto' },
+  { id: 'points', label: 'Set out wiring and water', group: 'Draw', run: setOutPointsNow, words: 'electrical plumbing sockets switches circuits taps drains lamps' },
   { id: 'floor', label: 'Add a floor on top', group: 'Draw', run: () => newLevel('walls', getState().project.levels.at(-1)!.id), words: 'storey level' },
 
   { id: 'plan', label: 'Plan', group: 'View', keys: '1', run: () => setState({ viewMode: 'plan' }) },

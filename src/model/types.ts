@@ -605,6 +605,8 @@ export interface Project {
   cameras: CameraView[];
   film?: Film;
   structure: StructureSettings;
+  /** Wiring and water. `setOutFor` says for which rooms and furniture the app set out the points. */
+  services?: { setOutFor?: string };
   sheets: SheetSettings;
   /** Unit rates edited by the user, keyed by cost item. */
   rates: Record<string, number>;

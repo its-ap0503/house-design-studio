@@ -60,6 +60,16 @@ export const GUIDE: Topic[] = [
     ],
   },
   {
+    id: 'services', title: 'Wiring and water', parts: [
+      { title: 'All points in one step', steps: ['Open **Build** on the left and then **Electricity and water**.', 'Click **Set out all points**. Switches go beside the doors, sockets where beds, desks and machines need them, taps and drains behind basins and toilets.', 'Open **Blueprints**. Plans for the electrician and the plumber, circuits with their breakers, and drains are now among the sheets.'] },
+      { title: 'Change a point', text: 'Drag it along the walls, or click it and change its height, kind or power on the right. What you moved or placed yourself stays when points are set out again.' },
+      { title: 'Which switch for which lamp', text: 'Click a switch board: lines show what it turns on. **Choose lamps and fans** lets you click the ones it should turn on.' },
+      { title: 'Add points', text: 'Click a tile under **Electricity and water** and then the plan. A new lamp goes on with the others of its room.' },
+      { title: 'See or hide them', text: 'The eye at the top right of the plan shows and hides electrical and water points.' },
+      { title: 'Before work starts', text: 'Circuits, wires and pipe sizes are preliminary. A licensed electrician and a plumber have to check them.' },
+    ],
+  },
+  {
     id: 'render', title: 'Photos and films', parts: [
       { title: 'A photo', steps: ['Open **Render** and pick a view on the left. Every room and side of the house is there.', 'Move the camera, choose the lens and the time of day.', 'Choose the size, up to 8K, and make the picture.', 'Change brightness, warmth and glow afterwards without waiting again.'] },
       { title: 'More kinds of pictures', text: '360° pictures can be looked around in. Floors from above show a floor without its ceiling. Several views or times of day can be made in one go.' },

@@ -20,8 +20,10 @@ shine, textures and roof heights, and open as normal, fully editable projects.
   and Arch B to D; PDF, DXF, SVG, PNG and printing; Blueprints screen with list, sheet and options.
 - Structure: one press sets out columns, beams, slabs and footings along the walls and makes each strong enough (IS, ACI or Eurocode, concrete or steel frame, 3D frame
   solver, earthquake and wind). Structure screen with strength colours, bending, movement, bars in 3D, every check in words, settings and quantities.
-  Checked on 28 December: all 1,060 designs hold everywhere as concrete frames, and no beam is longer than 9 m between supports. Of 45 tried as steel frames two went over
-  (h316, h244); not tried again since the larger steel beam and the main beams under long dividing beams were added.
+  Checked on 28 December: all 1,060 designs hold everywhere as concrete frames, and no beam is longer than 9 m between supports. As steel frames all hold but h295, where one beam
+  reaches 1.08 and one column 1.01 with the largest sections; the app says so.
+- Wiring and water: one press sets out switches, sockets, lamps, taps and drains; circuits with breakers and wires, load and supply, pipes, drains to the road; plans, tables and a
+  one-line diagram among the blueprints; every point can be moved, changed or added, and a switch told what it turns on. The cost estimate counts the points.
 - Structural sheets in the blueprints: notes, columns and footings, framing and slab bars of every floor with grid lines, schedules, typical details, bars to cut and bend with weights.
 - Insights: cost with rates that can be changed and a table for Excel, areas and plot limits, daylight, sun, warmth and air, sound, ease of use, vastu, electricity and sun
   power, water, carbon. Colours on the plan, findings in plain words, and changes made with one click that can be taken back.
@@ -33,7 +35,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Tracing: a PDF (page chosen by its picture, first guess 1:100) or a scan under the plan, true to size after two clicks. The whole house saved as a GLB model for Blender, SketchUp
   and others, with furniture, floors as groups and surfaces as textures (checked with the Khronos validator: no errors).
 - Files: designs that have a file are saved to it every few minutes (Settings), all others are kept as a recovery copy; recent files on the start page and in the menu.
-- First visit: six cards point at the parts of the drawing board. Guide (F1) with eleven topics and a search, in `src/ui/topics.ts`. App and file icons (`npm run icons`), licences of all
+- First visit: six cards point at the parts of the drawing board. Guide (F1) with twelve topics and a search, in `src/ui/topics.ts`. App and file icons (`npm run icons`), licences of all
   open source parts (`npm run licences`, shown under About).
 - Installer and portable version (`npm run dist`, `electron-builder.mjs`): for one person, no administrator needed, opens `.house` files, denoiser included, not signed. The app cannot look up
   any name on the internet. `tests/e2e/app.mjs` uses the real app from start to end.
@@ -42,13 +44,10 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 ## In progress
 
-1. **Pictures** (`npm run tools`, `npm run pictures`): 26 interiors (21 there), 43 doors and windows (17 there), 347 pieces (5 there), 1,060 designs (**all to be rendered again**, since the
-   library was drawn anew). Finished ones are in `public/pictures`. Look at a
-   contact sheet of each kind before committing them. Then check that gallery cards, style cards, the library panel and the search dialog show them.
-2. **Checks still open in the gallery and design view**: plan tabs and choices in the design sheet, "Open this design", return of the camera, starred list, dark theme,
-   the furnish dialog, the held picture after a jump, light after switching between two designs.
-3. **Interiors with the grey tile floor** were rendered before 28 December 17:30 UTC with roof tiles instead of the porcelain tile (`tile-grey`, styles in lines 102, 111 and 138 of
-   `src/catalog/styles.ts`). Render those pictures again.
+1. **Pictures** (`npm run tools`, `npm run pictures`): all 26 interiors, 36 doors and windows and 347 pieces are in `public/pictures`. The 1,060 designs are being rendered in the
+   cloud (`scripts/pictures-all.mjs`, about 9 s each); PNG files in `out/pictures`, packed with `scripts/webp.mjs`. Look at a contact sheet before committing them.
+2. **Windows**: release run on GitHub (*Windows*, input `release`) builds the installer, uses the installed app from start to end and puts it on the Releases page.
+   Full run of 28 December: everything worked. Not tried yet: portable version, uninstalling.
 
 ## Now: pictures and graphics card
 
@@ -58,7 +57,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 ## Then: finish
 
-Try the installer on Windows (GitHub Actions, *Windows*), then copy it to the owner's PC.
+Release with all pictures, tried once more on Windows, then on the owner's PC.
 
 ## Small things noted
 
@@ -72,4 +71,6 @@ Try the installer on Windows (GitHub Actions, *Windows*), then copy it to the ow
 - The bar with views in the design sheet wraps to two rows for big houses.
 - Terraces on top of a house could get a stair head room.
 - Structure, later: load-bearing brick houses, stairs as members of the frame, retaining walls, piles.
+- The Bureau of Indian Standards replaced the National Building Code 2016 by SP 7:2026 on 30 April 2026. Our room sizes and slopes are the 2016 figures; compare them with the new edition.
+- Wiring and water: no switch and socket plates in 3D yet; no rainwater pipes for flat roofs; terraces that are only a surface get no points.
 - Insights: about one home in twelve has a narrow spot, mostly between a bed and a desk. Small homes come out dear for each square metre, as two baths and a wide entrance weigh more in them.

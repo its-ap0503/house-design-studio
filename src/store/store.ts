@@ -4,7 +4,7 @@ import { createProject } from '@/model/defaults';
 import { syncRooms } from '@/model/rooms';
 import { DEFAULT_GRADE, type Grade } from '@/render/tonemap';
 import type {
-  CameraView, Column, Entity, Id, Item, MaterialRef, Project, Railing, RoofStyle, SlabUse, StairShape, Vec2, Vec3, WallRole,
+  CameraView, Column, Entity, Id, Item, MaterialRef, Project, Railing, RoofStyle, ServiceType, SlabUse, StairShape, Vec2, Vec3, WallRole,
 } from '@/model/types';
 
 export type Workspace = 'start' | 'design' | 'structure' | 'blueprints' | 'render' | 'insights';
@@ -28,7 +28,10 @@ export type Tool =
   | { id: 'section' }
   | { id: 'measure' }
   | { id: 'calibrate'; underlay: Id }
-  | { id: 'paint'; material: MaterialRef };
+  | { id: 'paint'; material: MaterialRef }
+  | { id: 'service'; type: ServiceType }
+  /** Chooses the lamps and fans that a switch board turns on. */
+  | { id: 'link'; board: Id };
 
 export type LeftPanel = 'build' | 'furnish' | 'materials' | 'styles' | 'layers';
 
@@ -299,7 +302,7 @@ export function openProject(project: Project, path: string | null, saved = true,
 }
 
 export const select = (ids: Id[]): void => setState({ selection: ids });
-export const setTool = (tool: Tool): void => setState({ tool, selection: tool.id === 'select' ? getState().selection : [] });
+export const setTool = (tool: Tool): void => setState({ tool, selection: tool.id === 'select' || tool.id === 'link' ? getState().selection : [], ...(tool.id === 'service' ? { prefs: { ...getState().prefs, plan: { ...getState().prefs.plan, services: true } } } : {}) });
 
 export function setPrefs(p: Partial<Prefs>): void {
   setState((s) => ({ prefs: { ...s.prefs, ...p } }));
@@ -311,7 +314,7 @@ export const setPlan = (v: Partial<PlanSettings>): void => setState((s) => ({ pr
 let toastId = 0;
 export function toast(text: string, tone: Toast['tone'] = 'info', action?: Toast['action']): void {
   const id = ++toastId;
-  setState((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone, action }] }));
+  setState((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text).slice(-3), { id, text, tone, action }] }));
   setTimeout(() => dismiss(id), action || tone === 'bad' ? 9000 : 4200);
 }
 export const dismiss = (id: number): void => setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));

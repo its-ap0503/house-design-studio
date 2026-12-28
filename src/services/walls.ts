@@ -1,8 +1,9 @@
 import { itemDef } from '@/catalog/items';
+import { SERVICES } from '@/drawings/services';
 import type { LevelGeom, WallFace } from '@/geometry/level';
 import { orientedRect } from '@/geometry/polygon';
-import { angleOf, deg, dist, dot, mad, norm, norm360, perp, rad, sub } from '@/geometry/vec';
-import type { Item, Vec2 } from '@/model/types';
+import { angleOf, deg, dist, dot, mad, mul, norm, norm360, perp, rad, sub } from '@/geometry/vec';
+import type { Item, ServiceType, Vec2 } from '@/model/types';
 
 /* Finds places on the walls of a room where something can be mounted: beside doors, behind furniture, clear of windows. */
 
@@ -29,7 +30,8 @@ export class Walls {
   private readonly runs: Run[];
   private readonly taken: { at: Vec2; z: number }[] = [];
 
-  constructor(private readonly geom: LevelGeom, faces: readonly WallFace[], private readonly items: readonly Item[]) {
+  /** `swings`: where doors that open into the room are hinged, and how far their leaves reach. */
+  constructor(private readonly geom: LevelGeom, faces: readonly WallFace[], private readonly items: readonly Item[], private readonly swings: readonly { at: Vec2; reach: number; wallId: string }[] = []) {
     this.runs = faces.flatMap((face) => {
       const g = geom.walls.get(face.wallId);
       const length = dist(face.p0, face.p1);
@@ -51,6 +53,12 @@ export class Walls {
       if (z < o.sill - 0.12 || z > o.sill + o.height + 0.1) continue;
       const [a, b] = [along(o.t - o.width / 2), along(o.t + o.width / 2)];
       cut(Math.min(a, b) - 0.1, Math.max(a, b) + 0.1);
+    }
+    // An open door leans against the wall beside its hinges and hides what is there.
+    for (const h of this.swings) {
+      if (h.wallId === r.face.wallId || Math.abs(dot(sub(h.at, r.face.p0), perp(r.dir))) > 0.45) continue;
+      const u = dot(sub(h.at, r.face.p0), r.dir);
+      if (u > -0.4 && u < r.length + 0.4) cut(u - h.reach, u + h.reach);
     }
     if (!behind) for (const i of this.items) {
       const def = itemDef(i.type);
@@ -111,3 +119,30 @@ export class Walls {
     this.taken.push({ at, z });
   }
 }
+
+/** The point of the walls nearest to a place. */
+export function nearestFace(faces: readonly WallFace[], at: Vec2): { p: Vec2; n: Vec2; rotation: number; d: number } | null {
+  let best: { p: Vec2; n: Vec2; rotation: number; d: number } | null = null;
+  for (const f of faces) {
+    const l = dist(f.p0, f.p1);
+    if (l < 0.1) continue;
+    const dir = mul(sub(f.p1, f.p0), 1 / l);
+    const p = mad(f.p0, dir, Math.min(l, Math.max(0, dot(sub(at, f.p0), dir))));
+    const d = dist(p, at);
+    if (!best || d < best.d) best = { p, n: { x: dir.y, y: -dir.x }, rotation: Math.round((Math.atan2(dir.y, dir.x) * 180) / Math.PI), d };
+  }
+  return best;
+}
+
+/** Points on a ceiling or a floor, which keep no wall behind them. */
+const FREE = new Set<ServiceType>(['light-point', 'fan-point', 'smoke', 'floor-trap']);
+
+/** Where a point goes when somebody holds it at a place: against the nearest wall, if it belongs on one. */
+export function spotAt(geom: LevelGeom, type: ServiceType, at: Vec2, o: { reach?: number; off?: boolean; rotation?: number } = {}): { position: Vec2; rotation: number; wall: boolean } {
+  const f = FREE.has(type) || o.off ? null : nearestFace(geom.groups.flatMap((g) => g.faces), at);
+  if (!f || f.d > (o.reach ?? 0.6)) return { position: at, rotation: o.rotation ?? 0, wall: false };
+  return { position: mad(f.p, f.n, ['water', 'hot-water', 'drain'].includes(type) ? 0.06 : OFF), rotation: norm360(f.rotation), wall: true };
+}
+
+/** Usual height of a point: under the ceiling, or as it is mounted on a wall. */
+export const heightFor = (geom: LevelGeom, type: ServiceType): number => (['light-point', 'fan-point', 'smoke'].includes(type) ? Math.round(geom.clearHeight * 100) / 100 : SERVICES[type].z);

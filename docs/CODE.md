@@ -36,6 +36,7 @@
 | Live 3D | `src/view3d/live.ts` | `liveView()`: `setProject`, `setOptions`, `cut`, `mark`, `still`, `snapshot`, `borrow`; `navigator3d()` |
 | Drawings | `src/drawings/*` | see below |
 | Structure | `src/structure/*` | `setOut(project)` and `applySetOut`, `analyse(houseContext(project))`, `houseBars`, `memberMarks`; see below |
+| Wiring and water | `src/services/*` | `setOutPoints(houseContext(project))` and `applyPoints`, `shareOut(ctx)` (circuits), `layPipes(ctx)`; see below |
 | UI | `src/ui/kit.tsx` | Button, IconButton, Seg, Row, Section, Num, Slider, Toggle, Select, Text, Dialog, Menu |
 
 `src/dev.ts` puts `window.hds = { store, press, panes, live, nav }` on the page for tests in Chrome.
@@ -104,6 +105,18 @@ A room without light of its own borrows a little of the sky (`MaterialShop.light
   pattern of the storey above if that costs little. Where earthquakes matter, column bars lap only in the middle half of a storey.
 - `structure.worker.ts` does the work; `src/ui/structure/engine.ts` talks to it and keeps the last result in `useFrame`. `src/view3d/frame.ts` (`frameView()`) draws it: one
   mesh for all members, which the shader moves by three attributes (`moveA` everyday load, `moveB` and `moveC` earthquake).
+
+## Wiring and water
+
+- `points.ts` sets out switches, sockets, lamps, taps and drains as `ServicePoint`s from rooms, doors and furniture; `walls.ts` (`Walls`) finds the places on the walls: clear of
+  windows, tall furniture and open doors. Points have `auto: true` until somebody moves or changes them. `applyPoints` keeps ids and what was changed by hand; `pointsMark` tells
+  whether rooms or furniture have changed since (`Project.services.setOutFor`).
+- `circuits.ts` shares the points out over boards and circuits: ten points and 800 W on a light circuit (six small lamps that go on together count as one point), two 16 A sockets on
+  a power circuit, big machines alone. It also gives breakers, wires, load, likely demand, phases and the main switch. Diversity shares and the limit for three phases are our own guess.
+- `pipes.ts` finds places for pipes on the outer walls (`outsideAt` weighs distance, windows, the front, other rooms and balconies), then lays waste, water and the drains to the road.
+  Ground floor waste goes straight out under the floor.
+- `src/drawings/service-plans.ts` draws the sheets E-1x, E-2x, E-31, P-1x, P-21 and P-31. `Texts` finds free places for small texts. Plan tools: `service` places a point, `link`
+  chooses what a switch turns on. `src/ui/points.ts` has the command and the hint that points are out of date.
 
 ## Insights
 

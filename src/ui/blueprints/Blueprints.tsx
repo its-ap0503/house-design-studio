@@ -8,6 +8,7 @@ import { desktop, isDesktop } from '@/store/desktop';
 import { edit, getState, setState, toast, useStore } from '@/store/store';
 import { plural } from '../fields';
 import { Button, IconButton, Row, Section, Seg, Select, Text, Toggle, useMenu } from '../kit';
+import { setOutPointsNow, usePoints } from '../points';
 import { setOutNow } from '../structure/engine';
 import { leaveTable, print, setTable, show, stopJob, usePress } from './press';
 import { SheetView, paintSheet, sheetPng } from './view';
@@ -44,6 +45,7 @@ function List() {
   useEffect(() => {
     box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [now]);
+  const points = usePoints();
   const kept = list.filter((s) => !excluded.includes(s.id)).length;
   return (
     <aside className="side left" style={{ width }} aria-label="Sheets">
@@ -69,6 +71,13 @@ function List() {
             <h3>Structure</h3>
             <p>Beam and column plans, schedules and the list of steel bars come with a frame. The app can work one out for you.</p>
             <Button wide icon={<WandSparkles size={15} />} onClick={() => void setOutNow()}>Set out the structure</Button>
+          </section>
+        )}
+        {list.length > 0 && (!points.there || points.stale) && (
+          <section className="set-more">
+            <h3>Wiring and water</h3>
+            <p>{points.there ? 'Rooms or furniture have changed since the sockets and taps were set out.' : 'Plans for the electrician and the plumber, with circuits, breakers and pipes. The app can set out every point for you.'}</p>
+            <Button wide icon={<WandSparkles size={15} />} onClick={setOutPointsNow}>{points.there ? 'Set out again' : 'Set out wiring and water'}</Button>
           </section>
         )}
       </div>

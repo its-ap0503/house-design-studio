@@ -7,14 +7,14 @@ import { SERVICES } from '@/drawings/services';
 import { clearHeightOf } from '@/geometry/level';
 import { ringArea } from '@/geometry/polygon';
 import { dist, mad, norm, sub } from '@/geometry/vec';
-import { ROOF_LABELS, SLAB_DEFAULTS, STAIR_LABELS } from '@/model/create';
+import { ROOF_LABELS, SLAB_DEFAULTS, STAIR_LABELS, entityName } from '@/model/create';
 import { get, moveNode, openingFits, splitWall } from '@/model/edit';
 import type {
   Beam, Column, Dimension, Footing, Id, Opening, Railing, RailingStyle, Roof, SectionLine, ServicePoint, ServiceType, Slab, SlabUse, Stair, TextNote, Underlay, Wall, WallRole,
 } from '@/model/types';
 import { formatArea, formatLength } from '@/model/units';
-import { edit, setState, toast, useStore } from '@/store/store';
-import { FinishRow, LengthRow, SelectRow, usePatch } from '../fields';
+import { edit, setState, setTool, toast, useStore } from '@/store/store';
+import { FinishRow, LengthRow, SelectRow, plural, usePatch } from '../fields';
 import { Button, Num, Row, Section, Slider, Text, Toggle } from '../kit';
 import { openingPicture } from '../pictures';
 
@@ -340,13 +340,31 @@ export function UnderlayPanel({ ids, underlay: u }: { ids: Id[]; underlay: Under
   );
 }
 
+const GROUP_NAMES = { electrical: 'Electricity', water: 'Water', safety: 'Safety' } as const;
+
 export function ServicePanel({ ids, service: v }: { ids: Id[]; service: ServicePoint }) {
   const patch = usePatch(ids, 'service');
+  const project = useStore((s) => s.project);
+  const linking = useStore((s) => s.tool.id === 'link' && s.tool.board === v.id);
+  const spec = SERVICES[v.type];
+  const served = v.serves ? project.entities[v.serves] : undefined;
+  const linked = (v.link ?? []).flatMap((id) => { const e = project.entities[id]; return e?.kind === 'service' ? [e] : []; });
+  const count = (t: ServiceType): number => linked.filter((e) => e.type === t).length;
+  const what = [count('light-point') && plural(count('light-point'), 'lamp'), count('fan-point') && plural(count('fan-point'), 'fan'), count('exhaust') && plural(count('exhaust'), 'exhaust fan')].filter(Boolean).join(', ');
   return (
-    <Section title="Service point" id="service">
-      <SelectRow label="Type" value={v.type} options={(['electrical', 'water', 'safety'] as const).map((g) => ({ group: g[0]!.toUpperCase() + g.slice(1), items: (Object.keys(SERVICES) as ServiceType[]).filter((k) => SERVICES[k].group === g).map((k) => [k, SERVICES[k].label] as const) }))} onChange={(t) => patch('Change point', (e) => { e.type = t; e.z = SERVICES[t].z; })} />
-      <LengthRow label="Height" value={v.z} min={0} max={6} onChange={(z) => patch('Change height', (e) => { e.z = z; }, 'z')} />
+    <Section title={spec.label} id="service">
+      <SelectRow label="Type" value={v.type} options={(['electrical', 'water', 'safety'] as const).map((g) => ({ group: GROUP_NAMES[g], items: (Object.keys(SERVICES) as ServiceType[]).filter((k) => SERVICES[k].group === g).map((k) => [k, SERVICES[k].label] as const) }))} onChange={(t) => patch('Change point', (e) => { e.type = t; e.z = SERVICES[t].z; if (t !== 'switch') delete e.link; delete e.watts; })} />
+      <LengthRow label="Height" value={v.z} min={0} max={6} tip="From the floor" onChange={(z) => patch('Change height', (e) => { e.z = z; }, 'z')} />
+      {spec.watts !== undefined && <Row label="Power" tip="What the circuits are planned for"><Num label="Power" unit="int" post="W" step={10} min={0} max={20000} value={v.watts ?? spec.watts} onChange={(w) => patch('Change power', (e) => { e.watts = w; }, 'watts')} /></Row>}
       <Row label="Turned"><Num label="Turned" unit="deg" step={90} value={v.rotation} onChange={(r) => patch('Turn', (e) => { e.rotation = r; }, 'turn')} /></Row>
+      {served && <Row label="For"><span className="val">{entityName(project, served.id)}</span></Row>}
+      {v.type === 'switch' && ids.length === 1 && (
+        <>
+          <Row label="Turns on"><span className="val">{what || 'Nothing yet'}</span></Row>
+          <Button wide kind={linking ? 'primary' : ''} onClick={() => setTool(linking ? { id: 'select' } : { id: 'link', board: v.id })}>{linking ? 'Done' : 'Choose lamps and fans'}</Button>
+        </>
+      )}
+      <p className="note">{v.auto ? 'Set out by the app. Once you move or change it, it stays as it is when points are set out again.' : 'Yours: it stays as it is when points are set out again.'}</p>
     </Section>
   );
 }

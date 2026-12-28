@@ -87,10 +87,10 @@ export function isJoined(p: Project, w: Wall): boolean {
   return wallsOf(p, w.levelId).some((o) => o.id !== w.id && [w.a, w.b].some((q) => nearestOnSegment(q, o.a, o.b).distance < wallHalf(o) + 0.02));
 }
 
-/** Parts of the frame that are moved or copied on their own belong to the user from then on. Together with the house they stay with the app. */
+/** Parts of the frame, sockets and taps that are moved or copied on their own belong to the user from then on. Together with the house they stay with the app. */
 function keepByHand(p: Project, ids: readonly Id[]): void {
   const list = ids.map((id) => p.entities[id]);
-  if (!list.every((e) => e?.kind === 'column' || e?.kind === 'beam' || e?.kind === 'footing')) return;
+  if (!list.every((e) => e?.kind === 'column' || e?.kind === 'beam' || e?.kind === 'footing' || e?.kind === 'service')) return;
   for (const e of list as Extract<Entity, { auto?: boolean }>[]) if (e.auto && !e.locked) delete e.auto;
 }
 
