@@ -9,7 +9,10 @@ export interface Vec2 {
 
 export type Vec3 = [number, number, number];
 
-/** A library id (`oak-plank`), a paint (`paint:#e8e2d6:matt`) or a custom material id from the project. */
+/**
+ * A library id (`oak-plank`), a paint (`paint:#e8e2d6:matt`), a custom material id from the project,
+ * or a part of the house's outside palette (`facade:accent`).
+ */
 export type MaterialRef = string;
 
 export type UnitSystem = 'metric' | 'imperial';
@@ -129,6 +132,8 @@ export interface Room extends EntityBase {
   dado?: number;
   dadoMaterial?: MaterialRef;
   occupants?: number;
+  /** `below`: no floor, looks down into the room underneath. `sky`: no ceiling or roof, an open court. */
+  open?: 'below' | 'sky';
 }
 
 export type SlabUse =
