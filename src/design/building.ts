@@ -74,7 +74,11 @@ export interface Shell {
   box: Rect;
   /** Outline of the closed rooms on every floor, to the outer face of the walls. */
   outline: Region[][];
-  entry: { door: Opening; at: Vec2; out: Vec2; place: Place; under: Place | null } | null;
+  entry: {
+    door: Opening; at: Vec2; out: Vec2; place: Place; under: Place | null;
+    /** Where the steps reach the ground, and how wide they are. */
+    foot: Vec2; wide: number;
+  } | null;
   /** Slabs that were laid for places in the open, by place. */
   slabs: Map<Place, Slab[]>;
   /** Height of door and window heads above the floor. */
@@ -459,7 +463,7 @@ function doors(h: Shell): void {
     const door = put(h, e, t, style, width, height, 0, { ...(side === 'right' ? { flipSide: true } : {}), ...(t > (e.s0 + e.s1) / 2 ? { flipHand: true } : {}) });
     const out = OUTWARD[facing(e, side)];
     const p = pointOn(e, t);
-    h.entry = { door, at: { x: p.x + out.x * HALF, y: p.y + out.y * HALF }, out, place, under: way.under };
+    h.entry = { door, at: { x: p.x + out.x * HALF, y: p.y + out.y * HALF }, out, place, under: way.under, foot: p, wide: door.width };
   }
 
   // ---------- rooms ----------
@@ -480,7 +484,7 @@ function doors(h: Shell): void {
     const l = e.s1 - e.s0 - NARROW * 2;
     if (l < 0.9) continue;
     const w = Math.min(l, spec.tier === 'modest' ? 1.6 : spec.tier === 'medium' ? 2.4 : 3.2, Math.max(1.1, l * 0.66));
-    const arch = ['stone', 'classic'].includes(spec.facade.garden) || spec.facade.features.includes('arches');
+    const arch = spec.facade.features.includes('arches');
     put(h, e, (e.s0 + e.s1) / 2, arch && w < 2.2 ? 'arch' : 'opening', w, Math.min(h.head + 0.1, spec.storey - 0.35), 0);
   }
 
@@ -756,11 +760,15 @@ function slabs(h: Shell): void {
       const b = entry.under!.box;
       const deep = out.y < 0 ? at.y - b.y0 + HALF : out.x > 0 ? b.x1 - at.x + HALF : at.x - b.x0 + HALF;
       for (let i = 0; i < n; i++) strip(deep + i * 0.3 - 0.01, deep + (i + 1) * 0.3, door.width + 1.2, -0.02 - ((i + 1) * plinth) / (n + 1));
+      entry.foot = { x: at.x + out.x * (deep + n * 0.3), y: at.y + out.y * (deep + n * 0.3) };
+      entry.wide = door.width + 1.2;
     } else {
       const deep = under === 'porch' ? 1.1 : tier === 'luxury' ? 2.2 : 1.3;
       const w = door.width + (tier === 'luxury' ? 2.4 : 1);
       strip(-0.02, deep, w, -0.02);
       for (let i = 0; i < n; i++) strip(deep + i * 0.3 - 0.01, deep + (i + 1) * 0.3, w, -0.02 - ((i + 1) * plinth) / (n + 1));
+      entry.foot = { x: at.x + out.x * (deep + n * 0.3), y: at.y + out.y * (deep + n * 0.3) };
+      entry.wide = w;
       // Shelter over the door, unless the floor above already gives it.
       const sheltered = under === 'porch' || h.balconies.some((q) => q.place.level === 1 && at.x > q.rect.x0 && at.x < q.rect.x1 && q.side === 'front');
       if (!sheltered) {
@@ -839,7 +847,7 @@ function roofs(h: Shell): void {
     const area = regionArea(g);
     if (flat) {
       d.roof(project.levels[top]!.id, ring, 'flat', facade.roof.material, {
-        pitch: 0, overhang: spec.roof.overhang, thickness: 0.15, parapet: facade.roof.parapet, parapetMaterial: facade.roof.parapetMaterial, soffit: facade.roof.soffit, fascia: facade.roof.fascia, solar: area > 40 ? spec.roof.solar || undefined : undefined,
+        pitch: 0, overhang: facade.roof.parapet >= 0.5 ? Math.min(0.06, spec.roof.overhang) : spec.roof.overhang, thickness: 0.15, parapet: facade.roof.parapet, parapetMaterial: facade.roof.parapetMaterial, soffit: facade.roof.soffit, fascia: facade.roof.fascia, solar: area > 40 ? spec.roof.solar || undefined : undefined,
       });
     } else {
       d.roof(project.levels[top]!.id, ring, ring.length > 4 && !['gable', 'hip'].includes(kind) ? (style.includes('gable') ? 'gable' : 'hip') : kind, facade.roof.material, {

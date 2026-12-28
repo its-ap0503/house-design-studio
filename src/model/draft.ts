@@ -23,6 +23,11 @@ export class Draft {
     this.next = idSequence(prefix);
   }
 
+  /** A new id, for things made elsewhere. */
+  id(kind = 'i'): Id {
+    return this.next(kind);
+  }
+
   add<K extends EntityKind>(kind: K, data: Omit<EntityOf<K>, 'id' | 'kind'>): EntityOf<K> {
     const e = { ...data, kind, id: this.next(kind[0]) } as unknown as EntityOf<K>;
     this.project.entities[e.id] = e as Entity;
