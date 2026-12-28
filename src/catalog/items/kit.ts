@@ -215,3 +215,61 @@ export function drape(b: MeshBuilder, w: number, h: number, y: number, z: number
     }, (u, v) => ({ x: u * w * 1.6, y: v * h }), { back });
   }
 }
+
+/** One outline of a moulded shape: its width, how far it reaches to the front and the back, and how square it is. */
+export interface Ring {
+  y: number;
+  w: number;
+  f: number;
+  k: number;
+  /** 2 is an ellipse, higher numbers are squarer. */
+  n?: number;
+  x?: number;
+}
+
+/** Smooth skin through a stack of outlines, for ceramic ware, car bodies and other moulded things. */
+export function skin(b: MeshBuilder, rings: readonly Ring[], opts: { seg?: number; steps?: number; inside?: boolean; smooth?: boolean } = {}): void {
+  const seg = opts.seg ?? 40;
+  const steps = opts.steps ?? 3;
+  const last = rings.length - 1;
+  const at = (v: number): Required<Ring> => {
+    const t = Math.min(last - 1e-9, Math.max(0, v * last));
+    const i = Math.floor(t);
+    const k = t - i;
+    const p = [rings[Math.max(0, i - 1)]!, rings[i]!, rings[i + 1]!, rings[Math.min(last, i + 2)]!];
+    const mix = (g: (r: Ring) => number): number => {
+      const [a, q, c, d] = p.map(g) as [number, number, number, number];
+      if (opts.smooth === false) return q + (c - q) * k;
+      const m1 = (c - a) / 2;
+      const m2 = (d - q) / 2;
+      const lim = (m: number) => (Math.abs(c - q) < 1e-9 ? 0 : Math.sign(c - q) * Math.min(Math.abs(m), 3 * Math.abs(c - q)) * (Math.sign(m) === Math.sign(c - q) ? 1 : 0));
+      const s1 = lim(m1);
+      const s2 = lim(m2);
+      return q + s1 * k + (3 * (c - q) - 2 * s1 - s2) * k * k + (s1 + s2 - 2 * (c - q)) * k ** 3;
+    };
+    return { y: mix((r) => r.y), w: mix((r) => r.w), f: mix((r) => r.f), k: mix((r) => r.k), n: mix((r) => r.n ?? 2), x: mix((r) => r.x ?? 0) };
+  };
+  b.surface(seg, last * steps, (u, v) => {
+    const r = at(v);
+    const a = (opts.inside ? 1 - u : u) * Math.PI * 2;
+    const c = Math.cos(a);
+    const q = Math.sin(a);
+    const x = Math.sign(c) * Math.abs(c) ** (2 / r.n) * (r.w / 2);
+    const z = -Math.sign(q) * Math.abs(q) ** (2 / r.n);
+    const m = (r.f - r.k) / 2;
+    const h = (r.f + r.k) / 2;
+    return [r.x + x, r.y, m + z * h];
+  }, (u, v) => ({ x: u * 2, y: v }), { wrapU: true });
+}
+
+/** Tap with a swan neck: spout towards +z. */
+export function tap(b: MeshBuilder, x: number, y: number, z: number, h: number, reach: number, slot = 'tap'): void {
+  const r = 0.0105;
+  const top = h - reach / 2;
+  const path: Vec3[] = [[x, y, z], [x, y + top, z]];
+  for (let i = 1; i <= 8; i++) { const a = Math.PI * (1 - i / 8); path.push([x, y + top + Math.sin(a) * (reach / 2), z + reach / 2 + Math.cos(a) * (reach / 2)]); }
+  path.push([x, y + top - 0.03, z + reach]);
+  b.slot(slot).tube(path, r, { seg: 14 });
+  b.cylinder(x, y, z, 0.024, 0.008, { seg: 20 });
+  b.rod([x + 0.012, y + 0.05, z], [x + 0.055, y + 0.075, z], 0.0055, 10);
+}
