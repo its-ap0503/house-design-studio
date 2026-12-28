@@ -188,7 +188,7 @@ export class PlanEditor {
   /** Shows the whole plan, or a part of it. */
   fit(box?: Box2 | null): void {
     const s = getState();
-    const b = box ?? planBox(s.project, s.levelId);
+    const b = box ?? this.everything();
     const w = Math.max(1, b.maxX - b.minX);
     const h = Math.max(1, b.maxY - b.minY);
     const v = this.view;
@@ -202,6 +202,14 @@ export class PlanEditor {
     v.cy = (b.minY + b.maxY) / 2;
     this.fitted = s.fitRequest;
     this.redraw();
+  }
+
+  /** The plot, the floor and any picture that is traced on it. */
+  private everything(): Box2 {
+    const { project, levelId } = getState();
+    const b = planBox(project, levelId);
+    const traced = boundsOf(project, Object.values(project.entities).filter((e) => e.kind === 'underlay' && e.levelId === levelId && !e.hidden).map((e) => e.id));
+    return traced ? { minX: Math.min(b.minX, traced.minX), minY: Math.min(b.minY, traced.minY), maxX: Math.max(b.maxX, traced.maxX), maxY: Math.max(b.maxY, traced.maxY) } : b;
   }
 
   fitSelection(): void {

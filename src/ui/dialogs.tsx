@@ -8,6 +8,7 @@ import { dist } from '@/geometry/vec';
 import { APP_NAME, APP_VERSION } from '@/model/defaults';
 import { boundsOf } from '@/model/edit';
 import { newId } from '@/model/ids';
+import type { PdfFile } from './pdf';
 import type { Id, Room, Tier, Underlay, Vec2 } from '@/model/types';
 import { formatLength } from '@/model/units';
 import type { GpuInfo, RecoveryFile } from '../../electron/api';
@@ -69,11 +70,30 @@ function Calibrate({ underlay, a, b }: { underlay: Id; a: Vec2; b: Vec2 }) {
   );
 }
 
-/** Puts a scanned plan or a photo of a drawing under the plan, to draw over. */
+/** Most pixels along the longer edge of a picture that is traced. */
+const TRACED = 3000;
+
+/** Puts a drawing under the plan, to draw over. `scale` is the size of its pixels in metres, where that is known. */
+function placePlan(c: HTMLCanvasElement, name: string, scale?: number): void {
+  const { project, levelId } = getState();
+  const own = boundsOf(project, Object.values(project.entities).filter((e) => e.levelId === levelId).map((e) => e.id));
+  const id = newId('u');
+  const at = own ? { x: (own.minX + own.maxX) / 2, y: (own.minY + own.maxY) / 2 } : { x: 7.5, y: 9 };
+  edit('Add plan image', (p) => {
+    // Until the scale is set, the picture is taken to show about 15 m across.
+    p.entities[id] = { id, kind: 'underlay', levelId, name: name.replace(/\.\w+$/, ''), image: c.toDataURL('image/jpeg', 0.86), position: at, scale: scale ?? 15 / c.width, rotation: 0, opacity: 0.55, pixelWidth: c.width, pixelHeight: c.height };
+  }, { select: [id] });
+  setState((s) => ({ workspace: 'design', viewMode: s.viewMode === '3d' ? 'split' : s.viewMode, fitRequest: s.fitRequest + 1, dialog: null }));
+  // Floors and grass in colour would hide the picture.
+  setPlan({ look: 'ink' });
+  setTool({ id: 'calibrate', underlay: id });
+}
+
+/** A scanned plan or a photo of a drawing. */
 export async function addPlanImage(bytes: Uint8Array, name: string): Promise<void> {
   const type = /\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg';
   const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
-  const k = Math.min(1, 3000 / Math.max(bitmap.width, bitmap.height));
+  const k = Math.min(1, TRACED / Math.max(bitmap.width, bitmap.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bitmap.width * k);
   c.height = Math.round(bitmap.height * k);
@@ -81,39 +101,68 @@ export async function addPlanImage(bytes: Uint8Array, name: string): Promise<voi
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bitmap, 0, 0, c.width, c.height);
-  const { project, levelId } = getState();
-  const own = boundsOf(project, Object.values(project.entities).filter((e) => e.levelId === levelId).map((e) => e.id));
-  const id = newId('u');
-  const at = own ? { x: (own.minX + own.maxX) / 2, y: (own.minY + own.maxY) / 2 } : { x: 7.5, y: 9 };
-  // Until the scale is set, the picture is taken to show about 15 m across.
-  const scale = 15 / c.width;
-  edit('Add plan image', (p) => {
-    p.entities[id] = { id, kind: 'underlay', levelId, name: name.replace(/\.\w+$/, ''), image: c.toDataURL('image/jpeg', 0.86), position: at, scale, rotation: 0, opacity: 0.55, pixelWidth: c.width, pixelHeight: c.height };
-  }, { select: [id] });
-  setState((s) => ({ workspace: 'design', viewMode: s.viewMode === '3d' ? 'split' : s.viewMode, fitRequest: s.fitRequest + 1, dialog: null }));
-  setTool({ id: 'calibrate', underlay: id });
+  placePlan(c, name);
+}
+
+/** One page of a PDF file as a small button. */
+function PdfPage({ file, page, onPick }: { file: PdfFile; page: number; onPick: () => void }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let on = true;
+    void file.draw(page, 260).then((c) => { if (on) setUrl(c.canvas.toDataURL('image/webp', 0.8)); });
+    return () => { on = false; };
+  }, [file, page]);
+  return <button type="button" className="pdf-page" onClick={onPick} aria-label={`Page ${page}`}>{url ? <img src={url} alt="" /> : <span className="spin" />}<span>{page}</span></button>;
 }
 
 function PlanImage() {
   const [over, setOver] = useState(false);
-  const take = async (f: { name: string; bytes: Uint8Array } | null): Promise<void> => {
-    if (!f) return;
+  const [pdf, setPdf] = useState<{ file: PdfFile; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => pdf?.file.close(), [pdf]);
+  const tried = async (f: () => Promise<void>): Promise<void> => {
+    setBusy(true);
     try {
-      await addPlanImage(f.bytes, f.name);
+      await f();
     } catch (err) {
-      toast(`That picture could not be read. ${message(err)}`, 'bad');
+      toast(`That plan could not be read. ${message(err)}`, 'bad');
+    } finally {
+      setBusy(false);
     }
   };
+  // Architects print house plans at 1:100 more often than at any other scale, so that is the first guess.
+  const page = async (file: PdfFile, n: number, name: string): Promise<void> => {
+    const { canvas, metres } = await file.draw(n, TRACED);
+    placePlan(canvas, name, metres * 100);
+  };
+  const take = (f: { name: string; bytes: Uint8Array } | null): void => {
+    if (!f) return;
+    void tried(async () => {
+      if (!/\.pdf$/i.test(f.name)) return addPlanImage(f.bytes, f.name);
+      const file = await (await import('./pdf')).openPdf(f.bytes);
+      if (file.pages === 1) await page(file, 1, f.name).finally(() => file.close());
+      else setPdf({ file, name: f.name });
+    });
+  };
   return (
-    <Dialog title="Trace a plan image" width={460} onClose={closeDialog}>
-      <p className="note" style={{ marginBottom: 12 }}>Choose a scan, a screenshot or a photo of a floor plan. Next you click two points whose distance you know, and the picture takes on its true size. Then draw the walls over it.</p>
-      <button type="button" className={`drop ${over ? 'on' : ''}`} onClick={() => void desktop.openFile([{ label: 'Pictures', ext: ['png', 'jpg', 'jpeg', 'webp'] }], 'Choose a plan image').then(take)}
-        onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) void f.arrayBuffer().then((b) => take({ name: f.name, bytes: new Uint8Array(b) })); }}>
-        <ImageUp size={26} strokeWidth={1.5} />
-        <b>Choose a picture</b>
-        <span>or drop one here</span>
-      </button>
+    <Dialog title="Trace a plan" width={pdf ? 640 : 460} onClose={closeDialog}>
+      {pdf ? (
+        <>
+          <p className="note" style={{ marginBottom: 12 }}>Which page shows the floor plan?</p>
+          <div className="pdf-pages">{Array.from({ length: Math.min(60, pdf.file.pages) }, (_, i) => <PdfPage key={i} file={pdf.file} page={i + 1} onPick={() => void tried(() => page(pdf.file, i + 1, pdf.name))} />)}</div>
+        </>
+      ) : (
+        <>
+          <p className="note" style={{ marginBottom: 12 }}>Choose a PDF, a scan, a screenshot or a photo of a floor plan. Next you click two points whose distance you know, and the drawing takes on its true size. Then draw the walls over it.</p>
+          <button type="button" className={`drop ${over ? 'on' : ''}`} disabled={busy} onClick={() => void desktop.openFile([{ label: 'Plans', ext: ['pdf', 'png', 'jpg', 'jpeg', 'webp'] }], 'Choose a plan').then(take)}
+            onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) void f.arrayBuffer().then((b) => take({ name: f.name, bytes: new Uint8Array(b) })); }}>
+            {busy ? <span className="spin" /> : <ImageUp size={26} strokeWidth={1.5} />}
+            <b>{busy ? 'Reading the plan' : 'Choose a PDF or a picture'}</b>
+            <span>or drop one here</span>
+          </button>
+        </>
+      )}
     </Dialog>
   );
 }

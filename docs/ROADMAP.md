@@ -30,6 +30,9 @@ shine, textures and roof heights, and open as normal, fully editable projects.
   after rendering; zoom, compare, save as PNG or JPEG, copy. Pictures stay with the house in the app's own folder.
 - Films (Render, Film): a tour of the house or a day from sunrise to dusk in one click, or scene by scene; six camera movements, light of its own for each scene, a timeline with
   preview, cross-fades and title; 720 lines to 4K, wide, square or upright, 24 to 60 frames a second; drawn like the live view or traced frame by frame; MP4 (H.264).
+- Tracing: a PDF (page chosen by its picture, first guess 1:100) or a scan under the plan, true to size after two clicks. The whole house saved as a GLB model for Blender, SketchUp
+  and others, with furniture, floors as groups and surfaces as textures (checked with the Khronos validator: no errors).
+- Files: designs that have a file are saved to it every few minutes (Settings), all others are kept as a recovery copy; recent files on the start page and in the menu.
 - WebGPU version of the path tracer. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
 - Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use.
 
@@ -52,7 +55,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 ## Then: finish
 
-Autosave timer (`autosaveMinutes` exists), recent files, import of plan pictures and PDFs to trace, export of GLB, CSV and pictures, app icon, electron-builder configuration (installer and
+App icon, electron-builder configuration (installer and
 portable), first-run tour, user guide, third-party licences, end-to-end tests of the packaged app, installer copied to the owner's PC.
 
 ## Small things noted

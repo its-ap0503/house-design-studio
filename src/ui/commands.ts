@@ -3,6 +3,7 @@ import type { MaterialRef } from '@/model/types';
 import { copySelected, duplicateSelected, flipSelected, groupSelected, pasteClipboard, removeSelected, rotateSelected, selectAll, setFlag, ungroupSelected } from '@/store/actions';
 import { guard, openFile, save } from '@/store/files';
 import { type Tool, type Workspace, getState, openDialog, redo, setPlan, setState, setTool, setView, undo, useStore } from '@/store/store';
+import { saveModel } from './model3d';
 import { newLevel } from './panels/Layers';
 import { fitActive } from './menus';
 import { panes } from './panes';
@@ -52,7 +53,8 @@ export const COMMANDS: Command[] = [
   { id: 'open', label: 'Open a design', group: 'File', keys: 'Ctrl+O', run: () => void openFile() },
   { id: 'save', label: 'Save', group: 'File', keys: 'Ctrl+S', run: () => void save() },
   { id: 'save-as', label: 'Save as', group: 'File', keys: 'Ctrl+Shift+S', run: () => void save(true) },
-  { id: 'plan-image', label: 'Trace a plan image', group: 'File', run: () => openDialog('plan-image'), words: 'import picture scan jpg png underlay' },
+  { id: 'plan-image', label: 'Trace a plan (PDF or picture)', group: 'File', run: () => openDialog('plan-image'), words: 'import image scan jpg png underlay' },
+  { id: 'export-3d', label: 'Save as 3D model (GLB)', group: 'File', run: () => void saveModel(), words: 'export gltf blender sketchup unreal 3ds max' },
   { id: 'settings', label: 'Settings', group: 'File', keys: 'Ctrl+,', run: () => openDialog('settings'), words: 'units metres feet currency theme dark light graphics' },
 
   { id: 'undo', label: 'Undo', group: 'Edit', keys: 'Ctrl+Z', run: undo },

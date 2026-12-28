@@ -28,7 +28,7 @@ function mainMenu(): MenuEntry[] {
   return [
     item('new'), item('open'),
     ...(isDesktop && recent.length ? [{ heading: 'Open again' }, ...recent.slice(0, 5).map((r) => ({ label: r.name, run: () => void openFile(r.path) }))] : []),
-    '-', item('save'), item('save-as'), item('plan-image'), '-', item('undo'), item('redo'), '-', item('search'), item('keys'), item('settings'), item('about'),
+    '-', item('save'), item('save-as'), item('plan-image'), item('export-3d'), '-', item('undo'), item('redo'), '-', item('search'), item('keys'), item('settings'), item('about'),
   ];
 }
 

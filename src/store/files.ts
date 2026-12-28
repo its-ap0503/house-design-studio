@@ -70,8 +70,8 @@ function remember(path: string, name: string, thumb?: string | null): void {
 
 const fileName = (p: Project): string => `${p.name.replace(/[<>:"/\\|?*]/g, '-').trim() || 'House'}.${FILE_EXTENSION}`;
 
-/** Saves to the file the design came from, or asks where. Resolves to false when the user backs out or it fails. */
-export async function save(as = false): Promise<boolean> {
+/** Saves to the file the design came from, or asks where. Resolves to false when the user backs out or it fails. `quiet` tells only of trouble. */
+export async function save(as = false, quiet = false): Promise<boolean> {
   const s = getState();
   if (s.saving) return false;
   setState({ saving: true });
@@ -89,7 +89,7 @@ export async function save(as = false): Promise<boolean> {
     setState({ path, savedAs: project });
     remember(path, project.name, thumb);
     void desktop.forget(project.id);
-    toast(`Saved ${path.split(/[\\/]/).at(-1)}`, 'good');
+    if (!quiet) toast(`Saved ${path.split(/[\\/]/).at(-1)}`, 'good');
     return true;
   } catch (err) {
     toast(`The design could not be saved. ${message(err)}`, 'bad', { label: 'Save as', run: () => void save(true) });
@@ -174,6 +174,16 @@ export async function boot(): Promise<void> {
     }, 4000);
   });
   sync();
+  // A design that has a file is written to it now and then. New ones wait until the user has said where to.
+  let tried = Date.now();
+  if (isDesktop) setInterval(() => {
+    const s = getState();
+    if (s.savedAs === s.project || !isDirty(s) || !s.past.length) tried = Math.max(tried, Date.now() - 1000);
+    else if (s.path && s.prefs.autosaveMinutes > 0 && !s.gesture && !s.busy && Date.now() - tried > s.prefs.autosaveMinutes * 60_000) {
+      tried = Date.now();
+      void save(false, true);
+    }
+  }, 5000);
   desktop.onOpenPath((p) => void openFile(p));
   desktop.onCommand((c) => {
     if (c !== 'quit-request') return;
