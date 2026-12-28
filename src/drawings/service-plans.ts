@@ -63,7 +63,7 @@ class Texts {
   around(c: Vec2, r: number, name: string, size: number, bold = false): Vec2[] {
     const w = (textWidth(name, size, bold) / 2 + 0.5) * this.mm + r;
     const h = (size * 0.62 + 0.5) * this.mm + r;
-    return [{ x: c.x + w, y: c.y + h * 0.7 }, { x: c.x + w, y: c.y - h * 0.7 }, { x: c.x - w, y: c.y + h * 0.7 }, { x: c.x - w, y: c.y - h * 0.7 }, { x: c.x, y: c.y + h }, { x: c.x, y: c.y - h }, { x: c.x + w, y: c.y + h * 2 }, { x: c.x + w, y: c.y - h * 2 }];
+    return [{ x: c.x + w, y: c.y + h * 0.7 }, { x: c.x + w, y: c.y - h * 0.7 }, { x: c.x - w, y: c.y + h * 0.7 }, { x: c.x - w, y: c.y - h * 0.7 }, { x: c.x, y: c.y + h }, { x: c.x, y: c.y - h }, ...[2, 3, 4.2, 5.4].flatMap((k) => [w, -w, 0].flatMap((x) => [h, -h].map((y) => ({ x: c.x + x, y: c.y + y * k }))))];
   }
 }
 
@@ -427,7 +427,7 @@ export function serviceSheets(ctx: HouseContext, area: Box2, look: ServiceLook, 
         north: true, notes: WATER_NOTES,
         views: [plans.view(g, `${g.level.name} water and drains`, (mm) => [...quiet(plans.behind(g, mm, false)), ...pipework(ctx, g, i, pipes(), mm, look)])],
         keys: () => [pipeKey(new Set(pipes().floors[i]!.map((p) => p.use)), colour), symbolKey(here, 'Points', units, WATER), {
-          title: 'Up and down', lines: [{ tag: 'S', text: 'From toilets, open above the roof' }, { tag: 'W', text: 'Waste water, open above the roof' }, { tag: 'R', text: 'Rainwater' }, { tag: 'C', text: pipes().risers.some((r) => r.hot) ? 'Cold and hot water from the roof' : 'Water from the tank on the roof' }],
+          title: 'Up and down', lines: [{ tag: 'S', text: 'From toilets, open above the roof' }, { tag: 'W', text: 'Waste water, open above the roof' }, ...(pipes().stacks.some((q) => q.use === 'rain' && i <= q.to) ? [{ tag: 'R', text: 'Rain from roofs and terraces, into the garden' }] : []), { tag: 'C', text: pipes().risers.some((r) => r.hot) ? 'Cold and hot water from the roof' : 'Water from the tank on the roof' }],
         }],
       }));
     });

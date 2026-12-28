@@ -1,4 +1,4 @@
-**Installing:** download `House-Design-Studio-Setup-1.0.0.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
+**Installing:** download `House-Design-Studio-Setup-1.1.0.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
 
 - 1,060 furnished homes to start from, every part of them can be changed

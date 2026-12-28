@@ -113,7 +113,7 @@ A room without light of its own borrows a little of the sky (`MaterialShop.light
   whether rooms or furniture have changed since (`Project.services.setOutFor`).
 - `circuits.ts` shares the points out over boards and circuits: ten points and 800 W on a light circuit (six small lamps that go on together count as one point), two 16 A sockets on
   a power circuit, big machines alone. It also gives breakers, wires, load, likely demand, phases and the main switch. Diversity shares and the limit for three phases are our own guess.
-- `pipes.ts` finds places for pipes on the outer walls (`outsideAt` weighs distance, windows, the front, other rooms and balconies), then lays waste, water and the drains to the road.
+- `pipes.ts` finds places for pipes on the outer walls (`outsideAt` weighs distance, windows, the front, other rooms and balconies), then lays waste, water and the drains to the road. Flat roofs get a rain pipe for every 50 m² (`Stack.roof`).
   Ground floor waste goes straight out under the floor.
 - `src/drawings/service-plans.ts` draws the sheets E-1x, E-2x, E-31, P-1x, P-21 and P-31. `Texts` finds free places for small texts. Plan tools: `service` places a point, `link`
   chooses what a switch turns on. `src/build/plates.ts` puts switches, sockets, boards and alarms on the walls in 3D. `src/ui/points.ts` has the command and the hint that points are out of date.
@@ -130,6 +130,13 @@ A room without light of its own borrows a little of the sky (`MaterialShop.light
 - `insights.worker.ts` tells everything but the frame first, then again with the real frame. `src/ui/insights/engine.ts` talks to it and keeps the last answer in
   `useInsights`. `Insights.tsx` is the screen, `Pages.tsx` its middle, `PlanMap.tsx` the plan with colours, `topics.ts` the list on the left.
 - Colours for amounts are in `colours.ts`: one hue from weak to strong, and more light is always brighter, in both themes.
+
+## Homes of the library
+
+- `npm run designs` (about 10 minutes) tries recipes for every home until one works: `faults` in `design/check.ts` looks at the plan, `warnings` asks the app's own report. Only a little too
+  much sun is let through; `cool: true` in a recipe means that glass against the sun helps. Homes that already pass keep their recipe, so only changed ones need new pictures.
+- `makeDesign` builds outside walls of aerated block and insulates flat roofs. New walls drawn by hand are brick (`WALL_DEFAULTS`).
+- Large fixed panes with `opens` are shut up to 1 m and have casements above (`opensFrom`, `openShare` in `catalog/openings.ts`).
 
 ## Pitfalls met so far
 

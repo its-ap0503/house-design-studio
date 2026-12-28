@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { FilmScene, Id, Project } from '@/model/types';
 import { newId } from '@/model/ids';
 import { Script } from '@/render/film';
-import { type PictureSetup, type Raw, Studio, cardTrouble, graphicsCard } from '@/render/studio';
+import { type PictureSetup, type Raw, Studio, cardTrouble, cleaner, graphicsCard } from '@/render/studio';
 import { type DevelopOptions, type Grade, type Light, developed } from '@/render/tonemap';
 import { desktop } from '@/store/desktop';
 import { message } from '@/store/files';
@@ -367,9 +367,17 @@ export function stopAll(): void {
   stopping?.by.abort();
 }
 
+/** People can do something about a missing cleaner, so they hear of it once. */
+let told = false;
+function sayPlain(): void {
+  if (!told) toast("The finest noise cleaner did not start, so the app's own is used. Installing “Microsoft Visual C++ Redistributable (x64)” from microsoft.com usually helps.", 'bad');
+  told = true;
+}
+
 async function run(): Promise<void> {
   if (running) return;
   running = true;
+  cleaner.missing ??= sayPlain;
   let studio: Studio | null = null;
   let last: Picture | null = null;
   let made = 0;

@@ -56,9 +56,9 @@ export const OPENING_STYLES: readonly OpeningStyle[] = [
   S('sliding-window', 'Sliding window', 'window', 'Windows', 1.8, 1.35, 0.9, 2, 0.5, 0.86, 14500, 'aluminium', 'aluminium'),
   S('picture', 'Picture window', 'window', 'Windows', 2.4, 1.8, 0.45, 1, 0, 0.94, 26000, 'black-metal', 'black-metal'),
   S('full-height', 'Floor to ceiling glazing', 'window', 'Windows', 2.4, 2.6, 0.05, 2, 0, 0.94, 43000, 'black-metal', 'black-metal'),
-  S('steel-grid', 'Steel grid window', 'window', 'Windows', 1.8, 1.7, 0.7, 3, 0.33, 0.8, 34000, 'black-metal', 'black-metal'),
+  S('steel-grid', 'Steel grid window', 'window', 'Windows', 1.8, 1.7, 0.75, 3, 0.33, 0.8, 34000, 'black-metal', 'black-metal'),
   S('georgian', 'Small-paned sash window', 'window', 'Windows', 1.1, 1.6, 0.75, 1, 0.5, 0.72, 23000, WHITE, WHITE),
-  S('arched', 'Arched window', 'window', 'Windows', 1.2, 1.8, 0.7, 2, 0.7, 0.75, 31000, WHITE, WHITE, 0.5),
+  S('arched', 'Arched window', 'window', 'Windows', 1.2, 1.8, 0.75, 2, 0.7, 0.75, 31000, WHITE, WHITE, 0.5),
   S('awning', 'Top-hung window', 'window', 'Windows', 0.9, 0.6, 1.5, 1, 0.6, 0.76, 8500, 'aluminium', 'aluminium'),
   S('louvre-window', 'Glass louvre window', 'window', 'Windows', 0.6, 0.75, 1.45, 1, 0.8, 0.8, 5200, 'aluminium', 'aluminium'),
   S('clerestory', 'High strip window', 'window', 'Windows', 2.4, 0.5, 2.0, 3, 0.33, 0.85, 16500, 'black-metal', 'black-metal'),
@@ -87,6 +87,23 @@ export function openingShape(o: Pick<Opening, 'style' | 'width' | 'height' | 'si
     return [{ x: -w, y: y0 }, { x: w, y: y0 }, ...arc(0, y1 - rise, w, 0, 180, 20, rise)];
   }
   return [{ x: -w, y: y0 }, { x: w, y: y0 }, { x: w, y: y1 }, { x: -w, y: y1 }];
+}
+
+/** Large panes that open stay shut below this height, so that nobody can fall out, m above the floor. */
+const GUARD = 1;
+
+/** Lower edge of the part of a window that can be opened, m above the floor. */
+export function opensFrom(o: Pick<Opening, 'style' | 'height' | 'sill' | 'opens'>): number {
+  const st = openingStyle(o.style);
+  const split = st.type === 'window' && !st.opens && o.opens && !st.arch && o.sill < 0.8 && o.sill + o.height > GUARD + 0.4;
+  return split ? GUARD : o.sill;
+}
+
+/** Share of an opening that lets air through. */
+export function openShare(o: Pick<Opening, 'style' | 'height' | 'sill' | 'opens' | 'type'>): number {
+  const st = openingStyle(o.style);
+  if (o.type !== 'window' || o.opens === undefined) return st.opens;
+  return o.opens ? st.opens || (0.9 * (o.sill + o.height - opensFrom(o))) / o.height : 0;
 }
 
 export interface OpeningContext {
@@ -440,6 +457,24 @@ function buildWindow(b: MeshBuilder, o: Opening, st: OpeningStyle, t: number, ou
       b.slot('glass');
       const m = Math.max(3, Math.round(ih / 0.11));
       for (let i = 0; i < m; i++) b.group((g) => g.move(0, y0 + fw + (ih * (i + 0.5)) / m, z).rotX(out * 40).box(0, -0.055, 0, iw, 0.11, 0.005));
+    } else if (opensFrom(o) > y0) {
+      // A fixed pane as high as a railing, with casements above it.
+      const stile = slim ? 0.028 : 0.045;
+      const y1 = opensFrom(o);
+      const low = y1 - y0 - 1.5 * fw;
+      const high = y0 + h - y1 - 1.5 * fw;
+      b.box(0, y1 - fw / 2, z, iw, fw, fd);
+      for (let i = 0; i < n; i++) glazedLeaf(b, -iw / 2 + (iw * (i + 0.5)) / n, y0 + fw, z, iw / n, low, 0.045, { stile });
+      const m = n * Math.max(1, Math.round(iw / n / 0.9));
+      const pw = iw / m;
+      for (let i = 0; i < m; i++) {
+        const k = i < m / 2 ? 1 : -1;
+        b.group((g) => {
+          g.move(-iw / 2 + pw * (k > 0 ? i : i + 1), 0, z).rotY(k * -out * open * 80);
+          glazedLeaf(g, (k * pw) / 2, y1 + fw / 2, 0, pw - 0.004, high, 0.045, { stile });
+          g.slot('handle').box(k * (pw - 0.03), y1 + fw / 2 + high * 0.35, -out * 0.035, 0.018, 0.12, 0.022, { r: 0.004 });
+        });
+      }
     } else {
       const pw = iw / n;
       for (let i = 0; i < n; i++) {

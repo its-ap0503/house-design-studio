@@ -4,7 +4,7 @@ import { isLibraryMaterial } from '@/catalog/materials';
 import { OPENING_STYLES } from '@/catalog/openings';
 import { FACADE_STYLES, INTERIOR_STYLES, facadeStyle, facadeVariant, interiorStyle, pickFor } from '@/catalog/styles';
 import designs from '@/data/designs.json';
-import { faults } from '@/design/check';
+import { faults, warnings } from '@/design/check';
 import { type Design, buildDesign, describe as facts, makeDesign } from '@/design/generate';
 import { ANY, features, findDesigns, similar } from '@/design/library';
 import { levelGeom } from '@/geometry/level';
@@ -83,6 +83,11 @@ describe('design library', () => {
       expect(p.cameras.length).toBeGreaterThan(5);
     });
   }
+
+  it('has homes that the app itself finds nothing wrong with, but for a little sun', () => {
+    const bad = all.filter((_, i) => i % 97 === 11).flatMap((d) => warnings(makeDesign(d)!).filter((f) => f.topic !== 'comfort').map((f) => `${d.id}: ${f.title}`));
+    expect(bad).toEqual([]);
+  });
 
   it('takes other choices for any house', () => {
     for (const d of all.filter((_, i) => i % 211 === 3)) {

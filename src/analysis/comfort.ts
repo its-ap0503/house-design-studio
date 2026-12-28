@@ -214,11 +214,16 @@ export function comfortFindings(ctx: HouseContext, m: Measures, c: ComfortResult
   if (still.length && warm) out.push({ topic: 'comfort', tone: 'info', ids: still.map((r) => r.id), title: `Air does not blow through ${listed(still.map((r) => name(r.id)))}`, text: 'All windows are on one side. A second window on another side, or a vent over the door, lets the breeze through at night.' });
   const hot = c.rooms.filter((r) => r.ac.length && r.parts.sun > r.load * 0.45 && r.parts.sun > 900);
   if (hot.length && warm) {
-    const west = m.holes.filter((h) => h.bearing !== null && h.glazed > 0.4 && h.shade < 0.5 && h.type === 'window' && hot.some((r) => h.sides.includes(r.id)));
+    const panes = m.holes.filter((h) => h.bearing !== null && h.glazed > 0.4 && hot.some((r) => h.sides.includes(r.id)));
+    // A deeper shade does little against the low sun of the evening, so windows that have one get better glass.
+    const bare = panes.filter((h) => h.type === 'window' && h.shade < 0.3);
+    const clear = panes.filter((h) => glassFacts(h.glass, project).heat > 0.45);
+    const shade = bare.length > 0;
     out.push({
-      topic: 'comfort', tone: 'warn', ids: [...hot.map((r) => r.id), ...west.map((h) => h.id)], title: `The afternoon sun heats up ${listed(hot.map((r) => name(r.id)))}`,
-      text: `Sunshine through the glass brings in up to ${(Math.max(...hot.map((r) => r.parts.sun)) / 1000).toFixed(1)} kW there. A sunshade over the windows keeps much of it outside.`,
-      fix: west.length ? { label: `Put sunshades over ${west.length} window${west.length > 1 ? 's' : ''}`, set: west.map((h) => ({ id: h.id, to: { sunshade: 0.6 } })) } : undefined,
+      topic: 'comfort', tone: 'warn', ids: [...hot.map((r) => r.id), ...(shade ? bare : clear).map((h) => h.id)], title: `The afternoon sun heats up ${listed(hot.map((r) => name(r.id)))}`,
+      text: `Sunshine through the glass brings in up to ${(Math.max(...hot.map((r) => r.parts.sun)) / 1000).toFixed(1)} kW there. ${shade ? 'A sunshade over the windows keeps much of it outside.' : clear.length ? 'Double glass against the sun keeps more than half of it outside.' : 'Blinds outside or a tree in front of the windows help further.'}`,
+      fix: shade ? { label: `Put sunshades over ${bare.length} window${bare.length > 1 ? 's' : ''}`, set: bare.map((h) => ({ id: h.id, to: { sunshade: 0.6 } })) }
+        : clear.length ? { label: `Use glass against the sun in ${clear.length} ${clear.length > 1 ? 'places' : 'place'}`, set: clear.map((h) => ({ id: h.id, to: { glass: 'glass-cool' } })) } : undefined,
     });
   }
   return out;

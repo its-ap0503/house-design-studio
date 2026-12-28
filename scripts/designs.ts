@@ -6,15 +6,15 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { buildDesign, describe, type Design } from '@/design/generate';
-import { faults } from '@/design/check';
+import { buildDesign, describe, type Design, makeDesign } from '@/design/generate';
+import { faults, warnings } from '@/design/check';
 import { landscape } from '@/design/outside';
 import { COUNTS, Namer, draftRecipe } from '@/design/recipes';
 import { Rng } from '@/model/rng';
 import type { Tier } from '@/model/types';
 
 const AREA: Record<Tier, [number, number]> = { modest: [32, 135], medium: [85, 340], luxury: [230, 1150] };
-const TRIES = 160;
+const TRIES = 240;
 
 interface Ask { tier: Tier; i: number; from: number }
 interface Found {
@@ -31,6 +31,8 @@ interface Found {
 /** The first recipe from a try on that makes a house without faults. */
 function find({ tier, i, from }: Ask): Found {
   const why: string[] = [];
+  /** Works, but the app has something to say about it. Better than no home at all. */
+  let spare: Found | null = null;
   for (let k = from; k < TRIES; k++) {
     const { family, ...d } = draftRecipe(tier, i, k);
     const h = buildDesign({ ...d, name: '' });
@@ -39,13 +41,27 @@ function find({ tier, i, from }: Ask): Found {
     const facts = describe(h);
     // After many tries a little more floor is better than no design.
     if (facts.area < AREA[tier][0] || facts.area > AREA[tier][1] * (k > 25 ? 1.12 : 1)) { why.push('size'); continue; }
+    // The app checks its own homes: nobody should open one and find a room below the code or a dark kitchen.
+    const check = (cool: boolean): { bad: string | undefined; hot: number } => {
+      const list = warnings(makeDesign({ ...d, name: '', cool })!);
+      return { bad: list.find((f) => f.topic !== 'comfort')?.title, hot: list.length };
+    };
+    const plain = check(false);
+    if (plain.bad && spare) { why.push(plain.bad.replace(/[\d.]+/g, 'n')); continue; }
+    if (plain.hot) {
+      const cool = check(true);
+      if (cool.hot < plain.hot && (!cool.bad || plain.bad)) d.cool = true;
+    }
     const twin = [d.facade, d.scheme, d.volume, d.floors, d.beds, Math.round(facts.area / 12)].join();
     // The pool and the terrace come with the garden.
     landscape(h, { seed: d.seed, pool: d.pool });
     facts.has = describe(h).has;
-    return { k, twin, design: { ...d, ...facts }, family, tries: k - from + 1, why };
+    const found = { k, twin, design: { ...d, ...facts }, family, tries: k - from + 1, why };
+    if (!plain.bad) return found;
+    why.push(plain.bad.replace(/[\d.]+/g, 'n'));
+    spare = found;
   }
-  return { k: -1, twin: '', design: null, family: draftRecipe(tier, i, 0).family, tries: TRIES - from, why };
+  return spare ?? { k: -1, twin: '', design: null, family: draftRecipe(tier, i, 0).family, tries: TRIES - from, why };
 }
 
 async function lead(): Promise<void> {

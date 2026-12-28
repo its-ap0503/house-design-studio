@@ -302,6 +302,9 @@ export class Studio {
   }
 }
 
+/** Called once when the better noise cleaner does not start and the app's own has to do. */
+export const cleaner: { missing: (() => void) | null } = { missing: null };
+
 /** Open Image Denoise, where the desktop app has it. */
 async function cleanWell(width: number, height: number, sum: Float32Array, extra: Float32Array, samples: number): Promise<Float32Array | null> {
   if (desktop.platform === 'web') return null;
@@ -313,7 +316,12 @@ async function cleanWell(width: number, height: number, sum: Float32Array, extra
     albedo[i * 3 + c] = extra[i * 8 + c]! * k;
     normal[i * 3 + c] = extra[i * 8 + 4 + c]! * k;
   }
-  return desktop.denoise({ width, height, color, albedo, normal }).catch(() => null);
+  const clean = await desktop.denoise({ width, height, color, albedo, normal }).catch(() => null);
+  if (!clean) {
+    cleaner.missing?.();
+    cleaner.missing = null;
+  }
+  return clean;
 }
 
 function measure(light: Light): number {

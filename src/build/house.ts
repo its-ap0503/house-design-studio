@@ -324,7 +324,7 @@ function buildOpenings(ctx: HouseContext, index: number): Chunk[] {
         const cs = Math.cos(angle);
         const sn = Math.sin(angle);
         set.instances.push({
-          key: `opening:${JSON.stringify([o.style, o.width, o.height, o.sill, o.flipSide, o.flipHand, o.open, o.grille, o.sunshade, o.curtain, g.wall.thickness, outside, geom.clearHeight])}`,
+          key: `opening:${JSON.stringify([o.style, o.width, o.height, o.sill, o.flipSide, o.flipHand, o.open, o.opens, o.grille, o.sunshade, o.curtain, g.wall.thickness, outside, geom.clearHeight])}`,
           entityId: o.id,
           levelId: level.id,
           cls: 'opening',

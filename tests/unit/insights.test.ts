@@ -4,6 +4,7 @@ import { applyFix } from '@/analysis/findings';
 import { type Insights, insights, look } from '@/analysis/insights';
 import { sideOf } from '@/analysis/vastu';
 import { houseContext } from '@/build/house';
+import { openShare, opensFrom } from '@/catalog/openings';
 import { makeDesign } from '@/design/generate';
 import type { Id, Opening, Project } from '@/model/types';
 import { costCsv } from '@/ui/insights/csv';
@@ -13,6 +14,12 @@ const house = (id: string, change?: (p: Project) => void): Project => {
   const p = makeDesign(designs.find((d) => d.id === id) as never)!;
   change?.(p);
   return p;
+};
+/** Brick walls, a bare roof and clear glass, as most houses are built. */
+const plain = (p: Project): void => {
+  p.settings.roofInsulation = 0;
+  p.facade.glass = 'glass';
+  for (const e of Object.values(p.entities)) if (e.kind === 'wall' && e.assembly === 'aac-200') e.assembly = 'brick-230';
 };
 const told = (p: Project): Insights => insights(look(p));
 const near = (a: number, b: number): void => expect(Math.abs(a - b)).toBeLessThan(Math.max(1, Math.abs(b)) * 1e-6);
@@ -88,7 +95,7 @@ describe('light', () => {
 describe('tips', () => {
   // Every fix that is offered must do what it says: the tip goes away or gets milder, and nothing breaks.
   it.each(['m020', 'd120', 'h024'])('of %s can be followed with one click', (id) => {
-    const p = house(id);
+    const p = house(id, plain);
     const before = told(p);
     const fixes = before.findings.filter((f) => f.fix);
     expect(fixes.length).toBeGreaterThan(1);
@@ -102,7 +109,7 @@ describe('tips', () => {
   });
 
   it('for walls and glass bring the heat down', () => {
-    const p = house('d120');
+    const p = house('d120', plain);
     const before = told(p).comfort;
     const q = structuredClone(p);
     for (const e of Object.values(q.entities)) if (e.kind === 'opening' && e.type === 'window') e.glass = 'glass-cool';
@@ -113,6 +120,21 @@ describe('tips', () => {
     const roof = told(q).comfort;
     expect(roof.roofU).toBeLessThan(before.roofU * 0.5);
     expect(roof.load).toBeLessThan(glass.load);
+  });
+
+  it('ask for low windows upstairs to be made safe, and large panes are', () => {
+    const p = house('d120');
+    const top = p.levels[1]!.id;
+    const [first, ...rest] = Object.values(p.entities).filter((e): e is Opening => e.kind === 'opening' && e.type === 'window' && e.levelId === top);
+    for (const e of [first!, ...rest]) e.sill = 0.9;
+    const low = (): boolean => told(p).findings.some((f) => /low window/.test(f.title));
+    Object.assign(first!, { style: 'casement', sill: 0.4, height: 1.8 });
+    expect(low()).toBe(true);
+    // A fixed pane that opens does so above railing height only.
+    Object.assign(first!, { style: 'picture', opens: true });
+    expect(opensFrom(first!)).toBe(1);
+    expect(openShare(first!)).toBeGreaterThan(0.4);
+    expect(low()).toBe(false);
   });
 });
 

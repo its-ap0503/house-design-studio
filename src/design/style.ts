@@ -275,8 +275,9 @@ export function finishRoom(room: Room, g: RoomGeom | undefined, s: InteriorStyle
     room.wall = s.wall.main;
     accent(s.wall.study);
   } else if (t === 'theatre') {
+    // Cloth on the walls, as in a cinema: with paint the sound would ring.
     room.floor = 'carpet-grey';
-    room.wall = 'paint:#3b3a3d:matt';
+    room.wall = 'linen-charcoal';
     room.ceiling = 'paint:#2f2e31:matt';
     accent('fluted-charcoal');
   } else {

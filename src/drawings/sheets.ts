@@ -6,7 +6,7 @@ import { GROUND_USES } from '@/build/support';
 import { mixHex } from '@/catalog/colour';
 import { itemDef } from '@/catalog/items';
 import { material } from '@/catalog/materials';
-import { openingMaterials, openingStyle } from '@/catalog/openings';
+import { openShare, openingMaterials, openingStyle, opensFrom } from '@/catalog/openings';
 import { isBedroom } from '@/catalog/rooms';
 import type { LevelGeom, RoomGeom } from '@/geometry/level';
 import { type Box2, bounds, innerPoint, offsetRegions, pointInRegion, region, ringArea, subtract } from '@/geometry/polygon';
@@ -743,7 +743,7 @@ function openingSheet(built: Built, kinds: readonly OpeningKind[], a: Box2, t: n
     const lines = [
       `${formatLength(o.width, units)} × ${formatLength(o.height, units)}${o.type === 'window' ? `, sill at ${formatLength(o.sill, units)}` : ''}`,
       `${o.type === 'door' && !st.glazed ? 'Leaf' : 'Frame'}: ${nameOf(project, o.type === 'door' && !st.glazed ? m.panel : m.frame)}`,
-      `${k.ids.length} ${k.ids.length === 1 ? 'piece' : 'pieces'}${o.grille ? ', with safety grille' : ''}`,
+      `${k.ids.length} ${k.ids.length === 1 ? 'piece' : 'pieces'}${o.type !== 'window' ? '' : !openShare(o) ? ', fixed' : opensFrom(o) > o.sill ? `, opens above ${formatLength(opensFrom(o), units)}` : ''}${o.grille ? ', with safety grille' : ''}`,
     ];
     const lx = x + 4;
     prims.push({ k: 'text', at: { x: lx, y: y + facts - 2.6 * t }, text: k.mark, size: 2.6 * t, bold: true, base: 'bottom', pen: INK });

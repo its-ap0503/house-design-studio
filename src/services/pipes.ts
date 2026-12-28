@@ -31,6 +31,8 @@ export interface Stack {
   /** Floors it passes, from and to. */
   from: number;
   to: number;
+  /** Takes the rain of a flat roof over the topmost of these floors. */
+  roof?: boolean;
 }
 
 export interface Chamber {
@@ -163,8 +165,7 @@ export function layPipes(ctx: HouseContext): Plumbing {
     const places = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((k) => mad(at, perp(out), k * apart)).filter((q) => taken.every((x) => dist(x, q) > apart * 0.9));
     return places.map((q) => ({ q, v: dist(q, at) + against(q, out, up) })).sort((a, b) => a.v - b.v)[0]?.q ?? at;
   };
-  const stackFor = (use: Stack['use'], level: number, p: Vec2, room: readonly Vec2[]): Stack | null => {
-    const up = level > 0;
+  const stackFor = (use: Stack['use'], level: number, p: Vec2, room: readonly Vec2[], up = level > 0): Stack | null => {
     const o = outsideAt(level, p, room, up);
     // One that already passes nearby saves a pipe, as long as it stays out of the rooms of this floor.
     const known = stacks.filter((s) => s.use === use && dist(s.at, p) < 6 && !ctx.geoms[level]!.rooms.some((r) => pointInRegion(s.at, r.region) && !OPEN.has(r.room?.roomType ?? 'other')))
@@ -217,6 +218,25 @@ export function layPipes(ctx: HouseContext): Plumbing {
       const cold = inside.filter((s) => s.type === 'water');
       const hot = inside.filter((s) => s.type === 'hot-water');
       if (cold.length || hot.length) wet.push({ level, ring: offsetRing(r.region.outer, -0.06), cold, hot, heater: inside.find((s) => s.type === 'geyser-point') });
+    }
+  }
+
+  // Flat roofs: a pipe for every fifty square metres, in the corners farthest from each other, the back of the house first.
+  for (const r of ctx.byKind.roof) {
+    if (r.hidden || (r.style !== 'flat' && r.pitch >= 0.5)) continue;
+    const level = ctx.levels.findIndex((l) => l.id === r.levelId);
+    const area = Math.abs(ringArea(r.polygon));
+    if (level < 0 || area < 6) continue;
+    const under = { outer: offsetRing(ringArea(r.polygon) > 0 ? r.polygon : [...r.polygon].reverse(), 0.3), holes: [] };
+    const corners = ctx.geoms[level]!.footprint.flatMap((f) => offsetRing(f.outer, -0.35).filter((at) => pointInRegion(at, under) && pointInRegion(at, f)).map((at) => ({ at, ring: f.outer })));
+    const chosen: Vec2[] = [];
+    for (let n = Math.min(6, Math.ceil(area / 50)); n > 0 && corners.length; n--) {
+      const worth = (p: Vec2): number => (chosen.length ? Math.min(...chosen.map((c) => dist(c, p))) : 0) - dot(p, front) * (chosen.length ? 0.2 : 1);
+      const { at, ring } = corners.reduce((a, b) => (worth(b.at) > worth(a.at) ? b : a));
+      if (chosen.some((c) => dist(c, at) < 2)) break;
+      chosen.push(at);
+      const k = stackFor('rain', level, at, ring, true);
+      if (k) k.roof = true;
     }
   }
 
@@ -311,7 +331,8 @@ export function layPipes(ctx: HouseContext): Plumbing {
   const roofAt = (ctx.levels[ctx.levels.length - 1]?.elevation ?? 0) + (ctx.levels[ctx.levels.length - 1]?.height ?? 3);
   for (const s of stacks) {
     // A toilet on the ground floor needs no pipe up the house.
-    const top = s.use === 'rain' || !s.to ? ctx.levels[s.to]!.elevation : roofAt + 1;
+    const last = ctx.levels[s.to]!;
+    const top = s.roof ? last.elevation + last.height : s.use === 'rain' || !s.to ? last.elevation : roofAt + 1;
     lengths.set(`${s.use} ${s.size}`, (lengths.get(`${s.use} ${s.size}`) ?? 0) + top - (ctx.levels[0]?.elevation ?? 0) + 0.5);
   }
   for (const r of risers) lengths.set(`cold ${r.size}`, (lengths.get(`cold ${r.size}`) ?? 0) + roofAt);

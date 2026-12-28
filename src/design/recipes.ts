@@ -39,6 +39,8 @@ export interface Recipe {
   hour: number;
   sky: SkyKind;
   around: Site['surroundings'];
+  /** Large panes to the sun: double glass that keeps the heat out. */
+  cool?: boolean;
 }
 
 type Family = 'indian' | 'kerala' | 'rajasthan' | 'modern' | 'nordic' | 'classical' | 'medi' | 'farm' | 'tropical' | 'desert' | 'green';

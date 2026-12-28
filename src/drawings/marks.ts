@@ -1,5 +1,5 @@
 import { type HouseContext, resolveRef } from '@/build/house';
-import { openingMaterials, openingStyle } from '@/catalog/openings';
+import { openShare, openingMaterials, openingStyle } from '@/catalog/openings';
 import type { Id, Opening, OpeningType } from '@/model/types';
 
 /** All doors or windows of one make: same style, size and finish. */
@@ -24,7 +24,7 @@ export function openingMarks(ctx: Pick<HouseContext, 'project' | 'byKind'>): Mar
   for (const o of ctx.byKind.opening) {
     if (o.hidden) continue;
     const finish = Object.entries(openingMaterials(o)).map(([slot, ref]) => `${slot}:${resolveRef(ctx.project, ref)}`).join(',');
-    const key = [o.type, o.style, mm(o.width), mm(o.height), o.type === 'window' ? mm(o.sill) : 0, o.grille ? 'g' : '', o.type === 'void' ? '' : finish].join('|');
+    const key = [o.type, o.style, mm(o.width), mm(o.height), o.type === 'window' ? mm(o.sill) : 0, o.grille ? 'g' : '', o.type === 'window' && openShare(o) ? 'o' : '', o.type === 'void' ? '' : finish].join('|');
     const hit = kinds.get(key);
     if (hit) hit.ids.push(o.id);
     else kinds.set(key, { mark: '', sample: o, ids: [o.id] });

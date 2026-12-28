@@ -1,5 +1,7 @@
+import type { Finding } from '@/analysis/findings';
+import { insights, look } from '@/analysis/insights';
 import { levelGeom } from '@/geometry/level';
-import type { Opening } from '@/model/types';
+import type { Opening, Project } from '@/model/types';
 import type { Place, Shell } from './building';
 import { LEAST, PUBLIC } from './layout';
 
@@ -72,3 +74,6 @@ export function faults(h: Shell): string[] {
   }
   return out;
 }
+
+/** What the app itself would warn about in a finished house, such as rooms below the code or too much sun. */
+export const warnings = (p: Project): Finding[] => insights(look(p)).findings.filter((f) => f.tone === 'warn' || f.tone === 'bad');

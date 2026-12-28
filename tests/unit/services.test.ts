@@ -6,7 +6,7 @@ import { buildSite } from '@/build/site';
 import { makeDesign } from '@/design/generate';
 import { SERVICES } from '@/drawings/services';
 import { drawSheet, sheetSet } from '@/drawings/sheets';
-import { bounds, pointInRegion } from '@/geometry/polygon';
+import { bounds, pointInRegion, ringArea } from '@/geometry/polygon';
 import { dist } from '@/geometry/vec';
 import type { Project, ServicePoint } from '@/model/types';
 import { shareOut, wattsOf } from '@/services/circuits';
@@ -71,6 +71,8 @@ describe.each(HOMES)('points of $id', ({ p, ctx }) => {
     ctx.geoms.forEach((g, i) => {
       for (const s of points.filter((q) => q.levelId === g.level.id && q.type === 'drain')) expect(pipes.floors[i]!.some((q) => q.path.some((v) => dist(v, s.position) < 0.12)), `waste of ${p.entities[s.serves!]?.kind}`).toBe(true);
     });
+    // Rain finds its way down from every large flat roof.
+    for (const r of ctx.byKind.roof) if (r.style === 'flat' && Math.abs(ringArea(r.polygon)) > 12) expect(pipes.stacks.some((q) => q.roof && ctx.levels[q.to]!.id === r.levelId), 'rain of a flat roof').toBe(true);
     // Pipes up the house stand outside its rooms.
     for (const s of [...pipes.stacks, ...pipes.risers]) expect(ctx.geoms[0]!.rooms.filter((r) => pointInRegion(s.at, r.region) && !['balcony', 'terrace', 'verandah', 'courtyard'].includes(r.room?.roomType ?? '')).length, s.name).toBe(0);
     // Water runs downhill: chambers get deeper towards the road.

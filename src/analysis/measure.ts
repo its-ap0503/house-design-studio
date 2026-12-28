@@ -2,7 +2,7 @@ import { type HouseContext, faceFinish, openingSides, resolveRef, roofBase, room
 import { roofShape } from '@/build/roofs';
 import { stairLayout } from '@/build/stairs';
 import { GROUND_USES } from '@/build/support';
-import { type OpeningStyle, openingStyle } from '@/catalog/openings';
+import { openShare, openingStyle, opensFrom } from '@/catalog/openings';
 import { roomSpec } from '@/catalog/rooms';
 import type { LevelGeom, WallFace } from '@/geometry/level';
 import { type Region, ccw, intersect, perimeter, pointInRegion, region, regionArea, subtract, unionRegions } from '@/geometry/polygon';
@@ -43,6 +43,8 @@ export interface HoleFact {
   /** Area that lets in light and area that can be opened for air, m2. */
   glazed: number;
   opens: number;
+  /** Lower edge of the part that opens, m above the floor. */
+  opensFrom: number;
   glass: MaterialRef;
   /** Room ids or `outside` on both sides of the wall. */
   sides: [string, string];
@@ -97,9 +99,6 @@ export interface Measures {
   ground: number;
 }
 
-/** Share of an opening that lets air through. Large fixed panes may have one part that opens. */
-const openShare = (s: OpeningStyle, o: Opening): number => (o.type !== 'window' || o.opens === undefined ? s.opens : o.opens ? s.opens || 0.45 : 0);
-
 const total = (l: readonly Region[]): number => l.reduce((s, r) => s + regionArea(r), 0);
 
 /** Degrees clockwise from true north of a direction in plan. */
@@ -153,7 +152,7 @@ export function measure(ctx: HouseContext): Measures {
         const out = l && !r ? g.normal : mul(g.normal, -1);
         const area = o.width * o.height;
         m.holes.push({
-          id: o.id, levelId, wallId: w.id, type: o.type, style: o.style, width: o.width, height: o.height, sill: o.sill, glazed: area * st.glazed, opens: area * openShare(st, o),
+          id: o.id, levelId, wallId: w.id, type: o.type, style: o.style, width: o.width, height: o.height, sill: o.sill, glazed: area * st.glazed, opens: area * openShare(o), opensFrom: opensFrom(o),
           glass: resolveRef(project, o.glass ?? 'facade:glass'), sides: [s.left, s.right], bearing: l !== r ? bearingOf(out, north) : null, at, out, shade: o.sunshade ?? 0, reveal: w.thickness,
         });
       }

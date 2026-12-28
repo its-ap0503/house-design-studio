@@ -40,7 +40,8 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Installer and portable version (`npm run dist`, `electron-builder.mjs`): for one person, no administrator needed, opens `.house` files, denoiser included, not signed. The app cannot look up
   any name on the internet. `tests/e2e/app.mjs` uses the real app from start to end.
 - WebGPU version of the path tracer. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
-- Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use.
+- Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use. The app's own report finds
+  nothing wrong with them but a little sun in some: rooms as large as the code asks, light kitchens, quiet theatres, safe windows, walls and roofs that keep the heat out.
 
 ## In progress
 
@@ -62,7 +63,7 @@ Release with all pictures, tried once more on Windows, then on the owner's PC.
 
 ## Small things noted
 
-- The denoiser needs Microsoft's Visual C++ runtime. Most PCs have it; without it the app falls back to its own filter and does not say so yet.
+- The denoiser needs Microsoft's Visual C++ runtime. Most PCs have it; without it the app falls back to its own filter and says so once.
 - Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts);
   no way yet to move a view on its sheet.
 - Structure: beams in one line may still have different depths, and columns can stand a hand's breadth out of line with each other; evening both out would make building easier.
@@ -73,5 +74,5 @@ Release with all pictures, tried once more on Windows, then on the owner's PC.
 - Terraces on top of a house could get a stair head room.
 - Structure, later: load-bearing brick houses, stairs as members of the frame, retaining walls, piles.
 - The Bureau of Indian Standards replaced the National Building Code 2016 by SP 7:2026 on 30 April 2026. Our room sizes and slopes are the 2016 figures; compare them with the new edition.
-- Wiring and water: no rainwater pipes for flat roofs; terraces that are only a surface get no points.
+- Wiring and water: terraces that are only a surface get no points; gutters of pitched roofs have no pipes on the sheets.
 - Insights: about one home in twelve has a narrow spot, mostly between a bed and a desk. Small homes come out dear for each square metre, as two baths and a wide entrance weigh more in them.

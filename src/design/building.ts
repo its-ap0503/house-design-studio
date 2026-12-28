@@ -1,4 +1,4 @@
-import { openingStyle } from '@/catalog/openings';
+import { openShare, openingStyle } from '@/catalog/openings';
 import { roomSpec } from '@/catalog/rooms';
 import type { FacadeStyle, InteriorStyle, Volume } from '@/catalog/styles';
 import { innerDoorFinish } from './style';
@@ -300,7 +300,13 @@ function cladding(h: Shell, byFloor: readonly Place[][]): Map<Place, MaterialRef
   const rooms = (li: number): Place[] => byFloor[li]!.filter((p) => !OUTSIDE.has(p.type) && p.type !== 'courtyard');
   const stone = /ledge|stone|brick|laterite|travertine|slate/;
   if (volume === 'none') return out;
-  if (volume === 'base' && top > 0) for (const p of rooms(0)) out.set(p, stone.test(facade.facade.plinth) && !stone.test(facade.facade.accent) && !/clad|fluted/.test(facade.facade.accent) ? 'facade:plinth' : 'facade:accent');
+  // Rough stone and brick carry; wood and plaster rest on them, never the other way round.
+  const rough = (ref: MaterialRef): boolean => /ledge|basalt|rubble|brick|laterite/.test(ref);
+  const { wall, accent } = facade.facade;
+  const up = volume === 'base' && rough(wall) && /cladding|shingle|fluted/.test(accent);
+  const down = volume === 'upper' && rough(accent) && !rough(wall);
+  if ((up || down) && top > 0) for (let li = up ? 1 : 0; li <= (up ? top : 0); li++) for (const p of rooms(li)) out.set(p, 'facade:accent');
+  else if (volume === 'base' && top > 0) for (const p of rooms(0)) out.set(p, stone.test(facade.facade.plinth) && !stone.test(facade.facade.accent) && !/clad|fluted/.test(facade.facade.accent) ? 'facade:plinth' : 'facade:accent');
   else if (volume === 'upper' && top > 0) for (const p of rooms(top)) out.set(p, 'facade:accent');
   else {
     // The room at the front that stands out the most, best on a corner and with the largest front.
@@ -731,19 +737,27 @@ function windows(h: Shell): void {
     }
   }
 
-  // Large fixed panes get a part that opens where the room would have too little air without it.
-  const air = new Map<Place, { area: number; fixed: Opening[] }>();
+  // Large fixed panes get a part that opens where the room would have too little air without it, as few as will do.
+  const air = new Map<Place, { area: number; fixed: { q: Opening; rank: number }[] }>();
   for (const o of outside) {
     const e = air.get(o.room) ?? { area: 0, fixed: [] };
     for (const q of Object.values(h.project.entities)) {
       if (q.kind !== 'opening' || q.wallId !== o.e.wall.id || q.t < o.e.s0 || q.t > o.e.s1) continue;
-      const { opens } = openingStyle(q.style);
-      e.area += q.width * q.height * opens;
-      if (!opens) e.fixed.push(q);
+      const share = openShare(q);
+      e.area += q.width * q.height * share;
+      // The front keeps its clear panes as long as another side can help.
+      if (!share) e.fixed.push({ q, rank: q.width * q.height - (o.look === 'front' ? 100 : 0) });
     }
     air.set(o.room, e);
   }
-  for (const [room, { area, fixed }] of air) if (area < room.area * 0.13) for (const q of fixed) q.opens = true;
+  for (const [room, { area, fixed }] of air) {
+    let have = area;
+    for (const { q } of fixed.sort((a, b) => b.rank - a.rank)) {
+      if (have >= room.area * 0.13) break;
+      q.opens = true;
+      have += q.width * q.height * openShare(q);
+    }
+  }
 }
 
 // ---------- slabs, columns and roofs ----------

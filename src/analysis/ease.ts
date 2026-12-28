@@ -229,7 +229,7 @@ export function easeFindings(ctx: HouseContext, m: Measures, e: EaseResult, name
   const weak = m.railings.filter((r) => (r.use === 'balcony' || r.use === 'railing') && r.height < 0.995 && r.style !== 'none');
   if (weak.length) out.push({ topic: 'ease', tone: 'bad', ids: weak.map((r) => r.id), title: 'A railing is too low', text: `Railings at balconies and terraces need at least ${L(1)}, better ${L(1.2)}.`, fix: { label: `Raise to ${L(1.1)}`, set: weak.filter((r) => project.entities[r.id]?.kind === 'railing').map((r) => ({ id: r.id, to: { height: 1.1 } })) } });
   const ground = project.levels[0]?.id;
-  const open = m.holes.filter((h) => h.type === 'window' && h.bearing !== null && h.sill < 0.75 && h.opens > 0.1 && h.levelId !== ground && !(project.entities[h.id] as { grille?: boolean }).grille
+  const open = m.holes.filter((h) => h.type === 'window' && h.bearing !== null && h.opensFrom < 0.745 && h.opens > 0.1 && h.levelId !== ground && !(project.entities[h.id] as { grille?: boolean }).grille
     // A balcony or terrace before the window catches everybody.
     && !ctx.byKind.slab.some((s) => s.levelId === h.levelId && pointInRegion({ x: h.at.x + h.out.x * 0.5, y: h.at.y + h.out.y * 0.5 }, { outer: s.polygon, holes: [] })));
   if (open.length) out.push({ topic: 'ease', tone: 'warn', ids: open.map((h) => h.id), title: `${open.length} low window${open.length > 1 ? 's' : ''} upstairs that open${open.length > 1 ? '' : 's'}`, text: `A child can climb out where the sill is lower than ${L(0.75)}. Add a grille or a bar, or use panes that stay shut.`, fix: { label: 'Add safety grilles', set: open.map((h) => ({ id: h.id, to: { grille: true } })) } });

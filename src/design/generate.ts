@@ -127,6 +127,10 @@ export function makeDesign(d: Recipe, c: Choice = {}): Project | null {
   landscape(h, { seed: d.seed, pool: d.pool });
   if (!c.bare) furnishHouse(h);
   applyInterior(p, h.places.filter((x) => x.id).map((x) => x.id), h.spec.interior, d.tier, { surfaces: true, pieces: false, shapes: false });
+  // Light blocks between the columns and foam under the roof tiles keep the heat out; brick alone would not.
+  for (const e of Object.values(p.entities)) if (e.kind === 'wall' && e.role === 'exterior' && e.assembly === 'brick-230') e.assembly = 'aac-200';
+  p.settings.roofInsulation = 0.05;
+  if (d.cool && p.facade.glass === 'glass') p.facade.glass = 'glass-cool';
   p.settings.north = d.north;
   p.settings.sun = { day: d.day, hour: d.hour };
   p.settings.sky = d.sky;
