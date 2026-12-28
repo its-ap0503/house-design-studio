@@ -54,6 +54,9 @@ jobs:
       - name: Use the installed app
         if: ${{ !inputs.quick && !cancelled() }}
         run: node tests/e2e/app.mjs "$APP"
+      - name: Start the portable version
+        if: ${{ !inputs.quick && !cancelled() }}
+        run: node tests/e2e/portable.mjs release/*portable.exe out/samples
       - name: Show the pictures in the log
         if: always()
         run: |
