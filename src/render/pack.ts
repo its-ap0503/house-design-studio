@@ -23,6 +23,9 @@ const HEADER = 48;
 const MATERIAL_WORDS = 24;
 const PORTAL_WORDS = 16;
 
+/** What is taken off to look into a floor from above. */
+export const LID: ReadonlySet<PartClass> = new Set<PartClass>(['ceiling', 'roof', 'light', 'context']);
+
 export interface PackOptions {
   hide?: ReadonlySet<PartClass>;
   /** Skip things above this level index (for cutaway pictures). */

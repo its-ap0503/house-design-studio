@@ -45,7 +45,19 @@
 The live view (three.js, WebGL 2) takes its indirect light from grids of light probes that the path tracer works out in WebAssembly workers, room by room. When the
 camera rests, a path-traced photo fades in over it. `autoLook` develops outside views `punchy` +0.6 stops and inside views `natural` +0.2; `settings.look` can fix one look.
 After a jump the old picture is held until the new one has been metered, and the light of another project is dropped (`MaterialShop.forget`).
-The scene format is meant to be shared with a WebGPU backend.
+A room without light of its own borrows a little of the sky (`MaterialShop.light`).
+
+## Pictures
+
+- `src/render/studio.ts`: `Studio.paint(project, shot, setup, hooks)` makes one finished picture (photo, all round, or a floor from above). It asks for the graphics card first
+  and falls back to the processor. Large pictures are traced in strips and cleaned in pieces that share `MARGIN` rows, as far as the filter reaches, so there is no seam.
+- `src/render/gpu/kernel.wgsl` is the C kernel (`native/trace.h`, `shade.h`) once more in WGSL, and `gputracer.ts` drives it. Change one, change the other.
+  `npm run test:pictures` compares the two and the strips in a real browser (`--soft` without a card, `--only=strips` or `--only=card` for one half).
+- `lens.ts`: `straighten()` levels a tilted camera and slides the picture, so that walls stay upright. The live view does the same (`setPicture`).
+- A picture's light is kept while the app runs (`engine.ts`, up to 800 MB), so its look (`Grade`) can change without tracing again. `develop.worker.ts` turns light into colours and files.
+  Finished pictures are PNG files with a note in the app's own folder, `pictures/<house>/`; in the browser they are in IndexedDB.
+- `src/ui/render/`: `Render.tsx` is the page, `views.ts` what can be photographed, `engine.ts` the queue, `Viewport.tsx` framing, `PictureStage.tsx` and `RoundView.tsx` looking at pictures.
+- `CameraView.proposed` marks views that came with a library design. Lists leave them out, because the app proposes the same ones.
 
 ## Drawings
 

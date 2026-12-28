@@ -191,18 +191,18 @@ export function ViewPane() {
     ...([['corner', 'From the corner'], ['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['right', 'Right side'], ['above', 'From above']] as const).map(([k, label]) => ({ label, run: () => showView(houseCamera(getState().project, k, live.camera.aspect), false) })),
     ...(showRooms(project).length ? [{ heading: 'Rooms' }, ...showRooms(project).slice(0, 14).map((r) => ({ label: r.name, run: () => { const v = roomCamera(getState().project, r.levelId, r.id); if (v) showView({ ...v, levelId: r.levelId }, true); } }))] : []),
     '-',
-    ...(project.cameras.length ? [{ heading: 'Saved' }, ...project.cameras.map((c) => ({ label: c.name, run: () => showView(c, Boolean(c.levelId)) }))] : []),
+    ...(project.cameras.some((c) => !c.proposed) ? [{ heading: 'Saved' }, ...project.cameras.filter((c) => !c.proposed).map((c) => ({ label: c.name, run: () => showView(c, Boolean(c.levelId)) }))] : []),
     { label: 'Save this view', icon: <Camera size={15} />, run: () => {
       const v = live.view();
       const walk = getState().prefs.view.mode === 'walk';
-      edit('Save view', (p) => { p.cameras.push({ id: newId('k'), name: `View ${p.cameras.length + 1}`, ...v, ...(walk ? { levelId } : {}) }); });
+      edit('Save view', (p) => { p.cameras.push({ id: newId('k'), name: `View ${p.cameras.filter((c) => !c.proposed).length + 1}`, ...v, ...(walk ? { levelId } : {}) }); });
       toast('The view is saved. Find it here and under Render.', 'good');
     } },
   ];
 
   return (
     <div ref={host} style={{ position: 'absolute', inset: 0, background: 'var(--desk)' }} onPointerDown={() => { panes.last = 'scene'; }} onPointerEnter={() => { panes.last = 'scene'; }}>
-      <div className="float" style={{ left: 10, top: 10 }}>
+      <div className="float view-mode" style={{ left: 10, top: 10 }}>
         <Seg value={view.mode} onChange={setMode} options={[{ value: 'house', label: <><House size={15} /> House</>, tip: 'The whole house' }, { value: 'floor', label: <><Layers2 size={15} /> Floor</>, tip: 'Lift off what is above this floor' }, { value: 'walk', label: <><Footprints size={15} /> Walk</>, tip: 'Walk through at eye level' }]} />
       </div>
       <div className="float" style={{ right: 10, top: 10 }}>

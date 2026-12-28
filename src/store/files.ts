@@ -137,7 +137,7 @@ export async function restore(id: string): Promise<void> {
 export async function boot(): Promise<void> {
   try {
     const saved = JSON.parse((await desktop.prefs()) ?? '{}') as Partial<Prefs>;
-    setState({ prefs: { ...DEFAULT_PREFS, ...saved, view: { ...DEFAULT_PREFS.view, ...saved.view }, plan: { ...DEFAULT_PREFS.plan, ...saved.plan } } });
+    setState({ prefs: { ...DEFAULT_PREFS, ...saved, view: { ...DEFAULT_PREFS.view, ...saved.view }, plan: { ...DEFAULT_PREFS.plan, ...saved.plan }, render: { ...DEFAULT_PREFS.render, ...saved.render, grade: { ...DEFAULT_PREFS.render.grade, ...saved.render?.grade } } } });
   } catch {
     // Damaged settings are replaced by the defaults.
   }

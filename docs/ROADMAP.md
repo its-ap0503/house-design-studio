@@ -25,6 +25,10 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Structural sheets in the blueprints: notes, columns and footings, framing and slab bars of every floor with grid lines, schedules, typical details, bars to cut and bend with weights.
 - Insights: cost with rates that can be changed and a table for Excel, areas and plot limits, daylight, sun, warmth and air, sound, ease of use, vastu, electricity and sun
   power, water, carbon. Colours on the plan, findings in plain words, and changes made with one click that can be taken back.
+- Picture studio (Render): photos up to 8K, 360° pictures and floors from above; every room, side and floor proposed as a view, saved views, light of its own for each view,
+  lens, camera height, upright walls, soft background, clay model; several views or times of day in one go; look, brightness, contrast, colour, warmth, glow and corners changed
+  after rendering; zoom, compare, save as PNG or JPEG, copy. Pictures stay with the house in the app's own folder.
+- WebGPU version of the path tracer. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
 - Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use.
 
 ## In progress
@@ -39,9 +43,9 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 ## Now: pictures and graphics card
 
-- Render workspace: stills up to 8K, saved cameras, sun, sky, exposure, looks, depth of field, 360° panorama, walk-through video, before and after, orthographic view.
-- WebGPU backend of the path tracer with the same scene format, picked automatically, with the CPU as fallback. Test on the RTX 4050 and without a card.
-- Denoiser: Intel Open Image Denoise from `vendor/oidn` bundled as an extra resource; the built-in filter is the fallback.
+- Videos: a walk through saved views and the sun through a day, from the live view or traced.
+- Try the graphics card version on the RTX 4050 (`npm run test:pictures`), and see how large a strip it takes.
+- Denoiser: Intel Open Image Denoise from `vendor/oidn` to be bundled as an extra resource; the built-in filter is the fallback.
 
 ## Then: finish
 

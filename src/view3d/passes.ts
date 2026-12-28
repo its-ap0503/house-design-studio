@@ -63,7 +63,7 @@ varying vec2 at;
 uniform sampler2D light, shade, mask, photo;
 uniform vec2 texel, shadeTexel, maskTexel;
 uniform float exposure, shadeAmount, photoMix, vignette, seed, plain;
-uniform vec3 tone;
+uniform vec3 tone, tint;
 uniform vec3 pickColour, hoverColour;
 
 float curve(float x) {
@@ -91,7 +91,7 @@ void main() {
   }
   if (photoMix > 0.0) c = mix(c, texture2D(photo, at).rgb, photoMix);
   vec2 v = at * 2.0 - 1.0;
-  c = develop(c * exposure * (1.0 - vignette * 0.35 * pow(dot(v, v) * 0.5, 1.4)));
+  c = develop(c * tint * exposure * (1.0 - vignette * 0.35 * pow(dot(v, v) * 0.5, 1.4)));
   c += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
   float alpha = plain > 0.5 ? raster.a : 1.0;
   if (pickColour.x >= 0.0) {
@@ -109,7 +109,7 @@ void main() {
 }`,
     {
       light: { value: null }, shade: { value: null }, mask: { value: null }, photo: { value: null }, texel: { value: new THREE.Vector2() }, shadeTexel: { value: new THREE.Vector2() }, maskTexel: { value: new THREE.Vector2() },
-      exposure: { value: 1 }, shadeAmount: { value: 0 }, photoMix: { value: 0 }, vignette: { value: 0.3 }, seed: { value: 0 }, plain: { value: 0 }, tone: { value: new THREE.Vector3(1, 1.12, 1.12) },
+      exposure: { value: 1 }, shadeAmount: { value: 0 }, photoMix: { value: 0 }, vignette: { value: 0.3 }, seed: { value: 0 }, plain: { value: 0 }, tone: { value: new THREE.Vector3(1, 1.12, 1.12) }, tint: { value: new THREE.Vector3(1, 1, 1) },
       pickColour: { value: new THREE.Color(0xf07a1c) }, hoverColour: { value: new THREE.Color(0xffffff) },
     },
   );

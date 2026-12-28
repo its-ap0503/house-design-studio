@@ -79,7 +79,7 @@ export function designCameras(p: Project): CameraView[] {
   const add = (name: string, v: Pick<CameraView, 'position' | 'target' | 'fov'> | null, levelId?: Id): void => {
     if (!v) return;
     const f = (x: number): number => Math.round(x * 1000) / 1000;
-    out.push({ id: `view-${out.length + 1}`, name, position: v.position.map(f) as CameraView['position'], target: v.target.map(f) as CameraView['target'], fov: Math.round(v.fov * 10) / 10, ...(levelId ? { levelId } : {}) });
+    out.push({ id: `view-${out.length + 1}`, name, position: v.position.map(f) as CameraView['position'], target: v.target.map(f) as CameraView['target'], fov: Math.round(v.fov * 10) / 10, proposed: true, ...(levelId ? { levelId } : {}) });
   };
   add('Street view', houseCamera(p, bestCorner(p)));
   add('Front', houseCamera(p, 'front'));

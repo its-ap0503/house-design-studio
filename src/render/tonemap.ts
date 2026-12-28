@@ -31,7 +31,14 @@ const curve = (x: number): number => {
   return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
 };
 
-export const LOOKS: Record<Look, { slope: number; power: number; sat: number }> = {
+/** Slope, contrast and colour laid over the film curve. */
+export interface Tone {
+  slope: number;
+  power: number;
+  sat: number;
+}
+
+export const LOOKS: Record<Look, Tone> = {
   natural: { slope: 1, power: 1.12, sat: 1.12 },
   punchy: { slope: 1, power: 1.32, sat: 1.35 },
   soft: { slope: 1.02, power: 0.98, sat: 1 },
@@ -41,8 +48,35 @@ export const LOOKS: Record<Look, { slope: number; power: number; sat: number }> 
 /** How a picture is developed when nobody chose: crisp and sunny outside, calm inside. `stops` are added to the measured exposure. */
 export const autoLook = (inside: boolean): { look: Look; stops: number } => (inside ? { look: 'natural', stops: 0.2 } : { look: 'punchy', stops: 0.6 });
 
+/** How a finished picture is developed. All of it can be changed afterwards, because the picture's light is kept. */
+export interface Grade {
+  /** `auto` is crisp outside and calm inside. */
+  look: Look | 'auto';
+  /** Stops brighter or darker than the measured exposure. */
+  brightness: number;
+  /** Factors: 1 leaves the look as it is. */
+  contrast: number;
+  colour: number;
+  /** Colder below 0, warmer above, -1 to 1. */
+  warmth: number;
+  /** Glow around very bright things, 0 to 1. */
+  glow: number;
+  /** Darker corners, 0 to 1. */
+  corners: number;
+}
+
+export const DEFAULT_GRADE: Grade = { look: 'auto', brightness: 0, contrast: 1, colour: 1, warmth: 0, glow: 0.2, corners: 0.25 };
+
+/** What to develop a picture with. `exposure` was measured from its light, `base` holds the design's own settings. */
+export function developed(g: Grade, exposure: number, inside: boolean, base?: { look?: Look | 'auto'; exposure: number }): DevelopOptions {
+  const auto = autoLook(inside);
+  const look = g.look !== 'auto' ? g.look : base?.look && base.look !== 'auto' ? base.look : auto.look;
+  const k = LOOKS[look];
+  return { exposure: exposure + auto.stops + (base?.exposure ?? 0) + g.brightness, look: { slope: k.slope, power: k.power * g.contrast, sat: k.sat * g.colour }, bloom: g.glow, vignette: g.corners, warmth: g.warmth };
+}
+
 /** One linear colour to display values, 0 to 1. */
-export function toneMap(r: number, g: number, b: number, look: Look = 'natural'): [number, number, number] {
+export function toneMap(r: number, g: number, b: number, look: Look | Tone = 'natural'): [number, number, number] {
   let x = 0.842479062253094 * r + 0.0784335999999992 * g + 0.0792237451477643 * b;
   let y = 0.0423282422610123 * r + 0.878468636469772 * g + 0.0791661274605434 * b;
   let z = 0.0423756549057051 * r + 0.0784336 * g + 0.879142973793104 * b;
@@ -52,7 +86,7 @@ export function toneMap(r: number, g: number, b: number, look: Look = 'natural')
   x = enc(x);
   y = enc(y);
   z = enc(z);
-  const k = LOOKS[look];
+  const k = typeof look === 'string' ? LOOKS[look] : look;
   x = Math.max(0, x * k.slope) ** k.power;
   y = Math.max(0, y * k.slope) ** k.power;
   z = Math.max(0, z * k.slope) ** k.power;
@@ -71,19 +105,29 @@ export function toneMap(r: number, g: number, b: number, look: Look = 'natural')
 
 export interface DevelopOptions {
   exposure: number;
-  look?: Look;
+  look?: Look | Tone;
   /** Glow around very bright things, 0 to 1. */
   bloom?: number;
   vignette?: number;
+  /** White balance: colder below 0, warmer above, -1 to 1. */
+  warmth?: number;
 }
 
+/** Stops that full warmth adds to red and takes from blue. */
+export const WARM = { red: 0.35, blue: -0.45 };
+
+/** Light of a picture, three numbers a pixel. Large pictures are kept in half the room. */
+export type Light = Float32Array | Float16Array;
+
 /** Develops averaged linear light (3 floats a pixel) into RGBA bytes. */
-export function develop(rgb: Float32Array, width: number, height: number, o: DevelopOptions): Uint8ClampedArray<ArrayBuffer> {
+export function develop(rgb: Light, width: number, height: number, o: DevelopOptions): Uint8ClampedArray<ArrayBuffer> {
   const k = 2 ** o.exposure;
-  let src = rgb;
+  let src: Light = rgb;
   if (o.bloom) src = addBloom(rgb, width, height, k, o.bloom);
   const out = new Uint8ClampedArray(width * height * 4);
   const vig = o.vignette ?? 0;
+  const red = 2 ** ((o.warmth ?? 0) * WARM.red);
+  const blue = 2 ** ((o.warmth ?? 0) * WARM.blue);
   let seed = 1;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -94,7 +138,7 @@ export function develop(rgb: Float32Array, width: number, height: number, o: Dev
         const dy = (y / height - 0.5) * 2;
         m *= 1 - vig * 0.35 * Math.min(1, ((dx * dx + dy * dy) / 2) ** 1.4);
       }
-      const c = toneMap(src[i]! * m, src[i + 1]! * m, src[i + 2]! * m, o.look);
+      const c = toneMap(src[i]! * m * red, src[i + 1]! * m, src[i + 2]! * m * blue, o.look);
       // A trace of dither hides banding in smooth walls and skies.
       seed = (seed * 16807) % 2147483647;
       const d = (seed / 2147483647 - 0.5) * 1.0;
@@ -109,7 +153,7 @@ export function develop(rgb: Float32Array, width: number, height: number, o: Dev
 }
 
 /** Soft halo around highlights, made at a quarter of the size. */
-function addBloom(rgb: Float32Array, w: number, h: number, k: number, amount: number): Float32Array {
+function addBloom(rgb: Light, w: number, h: number, k: number, amount: number): Float32Array {
   const q = 4;
   const bw = Math.max(1, Math.ceil(w / q));
   const bh = Math.max(1, Math.ceil(h / q));

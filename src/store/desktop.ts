@@ -10,14 +10,18 @@ declare global {
 
 const DB = 'house-design-studio';
 
-function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+type Shelf = 'files' | 'pictures';
+
+function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>, shelf: Shelf = 'files'): Promise<T> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('files');
+    const open = indexedDB.open(DB, 2);
+    open.onupgradeneeded = () => {
+      for (const s of ['files', 'pictures'] satisfies Shelf[]) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s);
+    };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
-      const tx = open.result.transaction('files', mode);
-      const r = run(tx.objectStore('files'));
+      const tx = open.result.transaction(shelf, mode);
+      const r = run(tx.objectStore(shelf));
       tx.oncomplete = () => {
         resolve(r.result);
         open.result.close();
@@ -85,6 +89,15 @@ const web: DesktopApi = {
   recover: async (id) => (await store('readonly', (s) => s.get(id) as IDBRequest<{ bytes: Uint8Array }>)).bytes,
   forget: async (id) => {
     await store('readwrite', (s) => s.delete(id));
+  },
+  keepPicture: async (id, house, note, png) => {
+    const old = png ? null : await store('readonly', (s) => s.get(id) as IDBRequest<{ png: Uint8Array } | undefined>, 'pictures');
+    await store('readwrite', (s) => s.put({ house, note, png: png ?? old?.png }, id), 'pictures');
+  },
+  pictures: async (house) => (await store('readonly', (s) => s.getAll() as IDBRequest<{ house: string; note: string }[]>, 'pictures')).filter((p) => p.house === house).map((p) => p.note),
+  picture: async (id) => (await store('readonly', (s) => s.get(id) as IDBRequest<{ png: Uint8Array }>, 'pictures')).png,
+  dropPicture: async (id) => {
+    await store('readwrite', (s) => s.delete(id), 'pictures');
   },
   gpu: async () => ({ name: '', software: false, webgpu: 'gpu' in navigator }),
   denoise: async () => null,

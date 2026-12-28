@@ -19,6 +19,8 @@ export class Navigator {
   private readonly speed = new THREE.Vector3();
   private flight: { from: Pose; to: Pose; t: number; time: number; done?: () => void } | null = null;
   private feet = 0;
+  /** Height of the eyes over the floor when walking. */
+  eye = EYE;
   onLevel: (y: number) => void = () => undefined;
 
   constructor(private readonly live: Viewer) {
@@ -108,6 +110,30 @@ export class Navigator {
     this.apply();
   }
 
+  /** Walking: moves the camera sideways and up or down without turning it, to set up a picture. */
+  slide(dx: number, dy: number): void {
+    if (this.mode !== 'walk') return this.pan(dx, dy);
+    this.flight = null;
+    const c = this.live.camera;
+    const k = (5 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, this.live.canvas.clientHeight);
+    c.position.addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0).setY(0), -dx * k);
+    this.raise(this.eye + dy * k);
+  }
+
+  /** Sets how high the camera is over the floor it walks on. */
+  raise(eye: number): void {
+    this.eye = THREE.MathUtils.clamp(eye, 0.15, 6);
+    this.live.camera.position.y = this.feet + this.eye;
+    this.apply();
+  }
+
+  /** Changes the lens without moving. */
+  zoomTo(fov: number): void {
+    this.flight = null;
+    this.live.camera.fov = fov;
+    this.apply();
+  }
+
   zoom(delta: number, at: THREE.Vector3 | null): void {
     this.flight = null;
     if (this.mode === 'walk') {
@@ -149,7 +175,7 @@ export class Navigator {
     const spot = at.clone().addScaledVector(normal, Math.abs(normal.y) > 0.6 ? 0 : 0.9);
     const down = this.live.cast(new THREE.Ray(new THREE.Vector3(spot.x, spot.y + 0.4, spot.z), new THREE.Vector3(0, -1, 0)), { max: 8 });
     this.feet = down ? down.point[1] : this.feet;
-    const to = new THREE.Vector3(spot.x, this.feet + EYE, spot.z);
+    const to = new THREE.Vector3(spot.x, this.feet + this.eye, spot.z);
     const dir = this.live.camera.getWorldDirection(new THREE.Vector3());
     const t = to.clone().addScaledVector(dir, this.distance);
     this.fly({ position: to.toArray() as [number, number, number], target: t.toArray() as [number, number, number] }, Math.min(1.4, 0.35 + from.distanceTo(to) * 0.12), () => this.onLevel(this.feet));
@@ -161,6 +187,7 @@ export class Navigator {
     const dir = c.getWorldDirection(new THREE.Vector3());
     this.mode = 'walk';
     this.feet = floor;
+    this.eye = EYE;
     this.yaw = Math.atan2(-dir.x, -dir.z);
     this.pitch = 0.04;
     this.distance = 3;
@@ -238,7 +265,7 @@ export class Navigator {
       this.feet += (y - this.feet) * Math.min(1, dt * (y > this.feet ? 12 : 9));
       this.onLevel(this.feet);
     }
-    p.y = this.feet + EYE;
+    p.y = this.feet + this.eye;
   }
 
   isDoor: (id: string | null) => boolean = () => false;

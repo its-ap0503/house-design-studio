@@ -456,10 +456,14 @@ export interface CameraView {
   levelId?: Id;
   sun?: SunSetting;
   sky?: SkyKind;
+  lamps?: boolean;
+  /** Stops brighter or darker than the rest of the design. */
   exposure?: number;
   /** Lens aperture diameter in m for depth of field; 0 keeps everything sharp. */
   aperture?: number;
   focus?: number;
+  /** Came with a design of the library. The app proposes the same views itself, so lists leave it out. */
+  proposed?: boolean;
 }
 
 export interface StructureSettings {

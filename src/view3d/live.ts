@@ -8,9 +8,10 @@ import { buildSite } from '@/build/site';
 import { material } from '@/catalog/materials';
 import type { CameraView, Id, MaterialRef, Project, Vec3 } from '@/model/types';
 import { type Glow, glowOf } from '@/render/glow';
-import { packScene, roomKeyAt, zonesOf } from '@/render/pack';
+import { LID, packScene, roomKeyAt, zonesOf } from '@/render/pack';
 import type { Sky } from '@/render/sky';
-import { LOOKS, autoExposure, autoLook } from '@/render/tonemap';
+import { straighten } from '@/render/lens';
+import { type Grade, LOOKS, WARM, autoExposure, autoLook } from '@/render/tonemap';
 import { type Frame, Tracer } from '@/render/tracer';
 import { bakeGrids, bakeReflection, lightGrids, skyTexture } from './light';
 import { MaterialShop, type RoomLight } from './materials';
@@ -70,7 +71,6 @@ interface Group {
 }
 
 const CLEAR = new Set<PartClass>(['water', 'light']);
-const LID = new Set<PartClass>(['ceiling', 'roof', 'light', 'context']);
 const PHOTO_LIMIT = 320;
 
 /** The live 3D picture of the house. One instance serves the whole app, so that nothing is rebuilt when views change. */
@@ -134,6 +134,10 @@ export class LiveView {
   private photoOn = false;
   private paused = 0;
   private working: Promise<void> = Promise.resolve();
+  /** Keeps walls upright, as a finished picture does. */
+  private upright = false;
+  /** How the picture that is being set up will be developed. */
+  private grade: Grade | null = null;
   status: LiveStatus = { stage: 'idle', samples: 0, limit: PHOTO_LIMIT };
   onStatus: (s: LiveStatus) => void = () => undefined;
   /** Called before every picture, for things that move with the camera. */
@@ -473,6 +477,35 @@ export class LiveView {
     this.draw();
   }
 
+  /** Shows the house as a finished picture will show it, or as usual again. */
+  setPicture(o: { upright: boolean; grade: Grade | null }): void {
+    if (o.upright === this.upright && o.grade === this.grade) return;
+    const turned = o.upright !== this.upright;
+    this.upright = o.upright;
+    this.grade = o.grade;
+    if (turned) this.moved();
+    else this.invalidate();
+  }
+
+  /** Runs something with the camera levelled and its picture slid, when walls are to stay upright. */
+  private through<T>(f: () => T): T {
+    const { view, shift } = this.upright ? straighten(this.view()) : { view: null, shift: 0 };
+    if (!view || !shift) return f();
+    const c = this.camera;
+    const turn = c.quaternion.clone();
+    c.lookAt(...view.target);
+    c.updateMatrixWorld();
+    c.projectionMatrix.elements[9] = shift;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    try {
+      return f();
+    } finally {
+      c.quaternion.copy(turn);
+      c.updateMatrixWorld();
+      c.updateProjectionMatrix();
+    }
+  }
+
   invalidate(): void {
     this.dirty = true;
     if (!this.raf) this.raf = requestAnimationFrame(this.loop);
@@ -527,6 +560,10 @@ export class LiveView {
   draw(): void {
     this.dirty = false;
     if (!this.project) return;
+    if (this.through(() => this.paint())) for (const f of this.after) f();
+  }
+
+  private paint(): boolean {
     const r = this.renderer;
     this.lookThrough();
     const photo = this.photoOn && this.photoMix >= 1 && this.photo !== null;
@@ -538,7 +575,10 @@ export class LiveView {
       this.measure();
     }
     // After a jump the last picture stays for a moment, until it is known how bright the new one is.
-    if (this.wanted === null && performance.now() - this.jumped < 1200) return this.invalidate();
+    if (this.wanted === null && performance.now() - this.jumped < 1200) {
+      this.invalidate();
+      return false;
+    }
     const shade = !photo && !this.software && this.options.quality !== 'light';
     if (shade) {
       const u = this.occlusion.uniforms;
@@ -563,7 +603,7 @@ export class LiveView {
       r.render(this.overlay, this.camera);
       r.outputColorSpace = THREE.LinearSRGBColorSpace;
     }
-    for (const f of this.after) f();
+    return true;
   }
 
   private develop(target: THREE.WebGLRenderTarget | null, o: { light: THREE.Texture; shade: boolean; marks: boolean; photo: number; exposure?: number; plain?: boolean }): void {
@@ -574,17 +614,20 @@ export class LiveView {
     u.photo!.value = this.photo;
     (u.shadeTexel!.value as THREE.Vector2).set(1 / this.shade.width, 1 / this.shade.height);
     (u.maskTexel!.value as THREE.Vector2).set(1 / this.mask.width, 1 / this.mask.height);
-    const { look, exposure } = this.project!.settings;
+    const g = o.plain ? null : this.grade;
+    const { exposure } = this.project!.settings;
+    const look = g && g.look !== 'auto' ? g.look : this.project!.settings.look;
     const [out, inn] = [autoLook(false), autoLook(true)];
     const mix = (a: number, b: number): number => a + (b - a) * this.indoors;
     const [a, b] = look && look !== 'auto' ? [LOOKS[look], LOOKS[look]] : [LOOKS[out.look], LOOKS[inn.look]];
     if (o.plain) (u.tone!.value as THREE.Vector3).set(1, LOOKS.natural.power, LOOKS.natural.sat);
-    else (u.tone!.value as THREE.Vector3).set(mix(a.slope, b.slope), mix(a.power, b.power), mix(a.sat, b.sat));
-    u.exposure!.value = 2 ** (o.exposure ?? this.exposure + exposure + mix(out.stops, inn.stops));
+    else (u.tone!.value as THREE.Vector3).set(mix(a.slope, b.slope), mix(a.power, b.power) * (g?.contrast ?? 1), mix(a.sat, b.sat) * (g?.colour ?? 1));
+    (u.tint!.value as THREE.Vector3).set(2 ** ((g?.warmth ?? 0) * WARM.red), 1, 2 ** ((g?.warmth ?? 0) * WARM.blue));
+    u.exposure!.value = 2 ** (o.exposure ?? this.exposure + exposure + (g?.brightness ?? 0) + mix(out.stops, inn.stops));
     u.shadeAmount!.value = o.shade ? 0.75 : 0;
     u.photoMix!.value = o.photo;
     u.plain!.value = o.plain ? 1 : 0;
-    u.vignette!.value = o.plain ? 0 : 0.3;
+    u.vignette!.value = o.plain ? 0 : (g?.corners ?? 0.3);
     u.seed!.value = (this.metered % 97) * 0.13;
     (u.pickColour!.value as THREE.Color).setRGB(o.marks ? 0.94 : -1, 0.45, 0.1);
     runPass(this.renderer, this.final, target);
@@ -629,7 +672,7 @@ export class LiveView {
 
   rayAt(clientX: number, clientY: number): THREE.Ray {
     const b = this.canvas.getBoundingClientRect();
-    this.ray.setFromCamera(new THREE.Vector2(((clientX - b.left) / b.width) * 2 - 1, 1 - ((clientY - b.top) / b.height) * 2), this.camera);
+    this.through(() => this.ray.setFromCamera(new THREE.Vector2(((clientX - b.left) / b.width) * 2 - 1, 1 - ((clientY - b.top) / b.height) * 2), this.camera));
     return this.ray.ray;
   }
 
@@ -753,6 +796,11 @@ export class LiveView {
     }, wait);
   }
 
+  /** The house as it stands in the view, for whoever wants to do more with it than show it. */
+  get built(): { project: Project; ctx: HouseContext; chunks: readonly Chunk[] } | null {
+    return this.project && this.ctx ? { project: this.project, ctx: this.ctx, chunks: this.chunks } : null;
+  }
+
   /** Lends the light engine to somebody else, such as the render page, until the returned function is called. */
   async borrow(): Promise<{ tracer: Tracer; giveBack: () => void }> {
     this.paused++;
@@ -850,7 +898,8 @@ export class LiveView {
     const k = Math.sqrt(px / full);
     const width = Math.max(16, Math.round(this.hdr.width * k));
     const height = Math.max(16, Math.round(this.hdr.height * k));
-    const f = await tracer.frame(this.view(), { width, height, maxDepth: 6, clamp: 10 }, 1);
+    const { view, shift } = this.upright ? straighten(this.view()) : { view: this.view(), shift: 0 };
+    const f = await tracer.frame(view, { width, height, maxDepth: 6, clamp: 10, shift }, 1);
     let shown = 0;
     try {
       while (live() && f.samples < PHOTO_LIMIT) {

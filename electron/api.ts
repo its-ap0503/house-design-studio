@@ -57,6 +57,11 @@ export interface DesktopApi {
   recoverable(): Promise<RecoveryFile[]>;
   recover(id: string): Promise<Uint8Array>;
   forget(id: string): Promise<void>;
+  /** Finished pictures stay in the app's own folder. `note` is what the app wants to remember about one, as JSON. */
+  keepPicture(id: string, house: string, note: string, png: Uint8Array | null): Promise<void>;
+  pictures(house: string): Promise<string[]>;
+  picture(id: string, house: string): Promise<Uint8Array>;
+  dropPicture(id: string, house: string): Promise<void>;
   gpu(): Promise<GpuInfo>;
   /** Cleans noise with Open Image Denoise. Null when it is not installed or fails. */
   denoise(input: DenoiseInput): Promise<Float32Array | null>;

@@ -258,6 +258,31 @@ function handlers(): void {
     await rm(join(recoveryDir(), `${id}.json`), { force: true });
   });
 
+  const shelf = (house: unknown, ...p: string[]): string => {
+    if (typeof house !== 'string' || !SAFE_ID.test(house)) throw new Error('Unknown house');
+    return data('pictures', house, ...p);
+  };
+  const frame = (id: unknown): string => {
+    if (typeof id !== 'string' || !SAFE_ID.test(id)) throw new Error('Unknown picture');
+    return id;
+  };
+  ipcMain.handle('pictures:keep', async (_e, id: unknown, house: unknown, note: string, png: Uint8Array | null) => {
+    const name = frame(id);
+    await mkdir(shelf(house), { recursive: true });
+    // The picture first: a note without its picture would show an empty frame.
+    if (png) await safeWrite(shelf(house, `${name}.png`), png);
+    await safeWrite(shelf(house, `${name}.json`), Buffer.from(String(note)));
+  });
+  ipcMain.handle('pictures:list', async (_e, house: unknown): Promise<string[]> => {
+    const dir = shelf(house);
+    const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith('.json') && existsSync(join(dir, `${n.slice(0, -5)}.png`)));
+    return Promise.all(names.map((n) => readFile(join(dir, n), 'utf8')));
+  });
+  ipcMain.handle('pictures:read', async (_e, id: unknown, house: unknown) => new Uint8Array(await readFile(shelf(house, `${frame(id)}.png`))));
+  ipcMain.handle('pictures:drop', async (_e, id: unknown, house: unknown) => {
+    for (const ext of ['json', 'png']) await rm(shelf(house, `${frame(id)}.${ext}`), { force: true });
+  });
+
   ipcMain.handle('gpu:info', async (): Promise<GpuInfo> => {
     const status = app.getGPUFeatureStatus() as unknown as Record<string, string>;
     const info = (await app.getGPUInfo('complete').catch(() => null)) as { gpuDevice?: { active: boolean; deviceString?: string }[]; auxAttributes?: { glRenderer?: string } } | null;
@@ -304,7 +329,7 @@ else {
     }
     app.setAppUserModelId('in.housedesign.studio');
     Menu.setApplicationMenu(null);
-    session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
+    session.defaultSession.setPermissionRequestHandler((_wc, what, done) => done(what === 'clipboard-sanitized-write'));
     if (!DEV) serve();
     handlers();
     createWindow();

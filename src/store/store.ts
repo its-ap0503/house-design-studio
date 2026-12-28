@@ -2,6 +2,7 @@ import { type Draft, produce } from 'immer';
 import { create } from 'zustand';
 import { createProject } from '@/model/defaults';
 import { syncRooms } from '@/model/rooms';
+import { DEFAULT_GRADE, type Grade } from '@/render/tonemap';
 import type {
   CameraView, Column, Entity, Id, Item, MaterialRef, Project, Railing, RoofStyle, SlabUse, StairShape, Vec2, Vec3, WallRole,
 } from '@/model/types';
@@ -60,6 +61,22 @@ export interface PlanSettings {
   columns: boolean;
 }
 
+export interface RenderPrefs {
+  /** Name of the picture's shape, such as `16:9`. `free` when width and height were typed. */
+  shape: string;
+  width: number;
+  height: number;
+  /** Width of all-round pictures; they are half as high. */
+  round: number;
+  samples: number;
+  engine: 'auto' | 'gpu' | 'cpu';
+  clay: boolean;
+  straight: boolean;
+  grade: Grade;
+  /** Million samples a second that this computer managed, by device, to tell how long a picture will take. */
+  speed: Record<string, number>;
+}
+
 export interface Prefs {
   theme: Theme;
   recent: { path: string; name: string; at: number; thumb?: string }[];
@@ -68,6 +85,7 @@ export interface Prefs {
   autosaveMinutes: number;
   view: ViewSettings;
   plan: PlanSettings;
+  render: RenderPrefs;
   leftWidth: number;
   rightWidth: number;
   split: number;
@@ -122,6 +140,7 @@ export const DEFAULT_PREFS: Prefs = {
   autosaveMinutes: 2,
   view: { mode: 'house', refine: true, quality: 'auto', shadows: true, structure: false },
   plan: { look: 'colour', grid: true, snap: true, furniture: true, dimensions: true, labels: true, below: true, services: false, columns: true },
+  render: { shape: '16:9', width: 1920, height: 1080, round: 6144, samples: 128, engine: 'auto', clay: false, straight: true, grade: DEFAULT_GRADE, speed: {} },
   leftWidth: 292,
   rightWidth: 304,
   split: 0.5,
@@ -270,6 +289,7 @@ export function setPrefs(p: Partial<Prefs>): void {
   setState((s) => ({ prefs: { ...s.prefs, ...p } }));
 }
 export const setView = (v: Partial<ViewSettings>): void => setState((s) => ({ prefs: { ...s.prefs, view: { ...s.prefs.view, ...v } } }));
+export const setRender = (v: Partial<RenderPrefs>): void => setState((s) => ({ prefs: { ...s.prefs, render: { ...s.prefs.render, ...v } } }));
 export const setPlan = (v: Partial<PlanSettings>): void => setState((s) => ({ prefs: { ...s.prefs, plan: { ...s.prefs.plan, ...v } } }));
 
 let toastId = 0;

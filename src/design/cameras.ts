@@ -132,9 +132,46 @@ export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6
   const at = mad(c, d, side === 'above' ? away * 0.78 : away);
   // The other sides are seen from above the neighbours' roofs.
   const up = side === 'above' ? away * 0.92 : street ? 2 + top * 0.2 : top * 0.55 + away * 0.42;
-  const eye: Vec3 = [at.x, up, -at.y];
-  // Turns and zooms until the house sits in the middle and fills the picture.
-  let target: Vec3 = [c.x, top * 0.45, -c.y];
+  return aim(pts, [at.x, up, -at.y], [c.x, top * 0.45, -c.y], aspect, side === 'above' ? 0 : 0.02);
+}
+
+/** Looks into one floor from above, a little from the road, so that walls show their inner faces. */
+export function floorCamera(p: Project, levelId: Id, aspect = 1.6): Pick<CameraView, 'position' | 'target' | 'fov'> {
+  const lg = levelGeom(p, levelId);
+  const y = lg.level.elevation;
+  const pts: Vec3[] = lg.footprint.flatMap((r) => r.outer.flatMap((q): Vec3[] => [[q.x, y, -q.y], [q.x, y + lg.level.height, -q.y]]));
+  if (!pts.length) return houseCamera(p, 'above', aspect);
+  const [xs, zs] = [pts.map((q) => q[0]), pts.map((q) => q[2])];
+  const c: Vec3 = [(Math.min(...xs) + Math.max(...xs)) / 2, y, (Math.min(...zs) + Math.max(...zs)) / 2];
+  const away = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 6) * 1.9;
+  const d = fromAngle(rad({ south: -90, north: 90, east: 0, west: 180 }[p.site.roadSide]));
+  const tilt = rad(66);
+  return aim(pts, [c[0] + d.x * away * Math.cos(tilt), y + away * Math.sin(tilt), c[2] - d.y * away * Math.cos(tilt)], c, aspect, 0);
+}
+
+/** Where to stand for a picture of everything around: near the middle of the room, clear of walls and furniture. */
+export function roundCamera(p: Project, levelId: Id, roomId: Id): Pick<CameraView, 'position' | 'target' | 'fov'> | null {
+  const from = roomCamera(p, levelId, roomId);
+  const lg = levelGeom(p, levelId);
+  const g = lg.rooms.find((r) => r.room?.id === roomId || r.id === roomId);
+  if (!from || !g) return from;
+  const items = Object.values(p.entities).filter((e): e is Item => e.kind === 'item' && e.levelId === levelId && !e.hidden && e.z < EYE && e.z + e.size[2] > 0.5 && !itemDef(e.type)?.flat);
+  const [xs, ys] = [g.region.outer.map((q) => q.x), g.region.outer.map((q) => q.y)];
+  let best = { at: g.center, score: -Infinity };
+  for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) {
+    const at = { x: Math.min(...xs) + ((Math.max(...xs) - Math.min(...xs)) * i) / 16, y: Math.min(...ys) + ((Math.max(...ys) - Math.min(...ys)) * j) / 16 };
+    if (!pointInRegion(at, g.region)) continue;
+    const clear = Math.min(distanceToRing(at, g.region.outer), ...items.map((e) => dist(at, e.position) - Math.hypot(e.size[0], e.size[1]) / 2 + (e.z + e.size[2] < 1 ? 0.5 : 0)));
+    const score = Math.min(clear, 1.4) - dist(at, g.center) * 0.12;
+    if (score > best.score) best = { at, score };
+  }
+  const y = lg.level.elevation + Math.min(EYE, lg.clearHeight * 0.55);
+  return { position: [best.at.x, y, -best.at.y], target: [from.target[0], y, from.target[2]], fov: 75 };
+}
+
+/** Turns and zooms from a place until some points sit in the middle and fill the picture. */
+function aim(pts: readonly Vec3[], eye: Vec3, towards: Vec3, aspect: number, lift: number): Pick<CameraView, 'position' | 'target' | 'fov'> {
+  let target = towards;
   let half = 0.4;
   for (let i = 0; i < 6; i++) {
     const f = unit([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
@@ -150,7 +187,7 @@ export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6
     }
     half = Math.max((l1 - l0) / 2 / aspect / 0.86, (m1 - m0) / 2 / 0.7);
     // A little more sky than ground around the house.
-    const [cx, cy] = [(l0 + l1) / 2, (m0 + m1) / 2 + half * (side === 'above' ? 0 : 0.02)];
+    const [cx, cy] = [(l0 + l1) / 2, (m0 + m1) / 2 + half * lift];
     const reach0 = Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
     target = [0, 1, 2].map((k) => eye[k]! + (f[k]! + r[k]! * cx + u[k]! * cy) * reach0) as Vec3;
   }

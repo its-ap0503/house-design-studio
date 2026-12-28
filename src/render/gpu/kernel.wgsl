@@ -1,6 +1,6 @@
 // The path tracer for the graphics card. It follows native/trace.h and native/shade.h step by step, with the same
 // scene, the same random numbers and the same order of drawing them, so that both make the same picture.
-// Change one, change the other: tests/gpu compares them.
+// Change one, change the other: `npm run test:pictures` compares them.
 //
 // All rays go through one call of walk(), because the driver copies a function into every place that calls it,
 // and four copies of the ray caster take far too long to compile. So a path is worked off in rounds: first the shadow

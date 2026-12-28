@@ -298,7 +298,8 @@ export class MaterialShop {
       if (old && old.env !== r.env && k !== '') old.env?.dispose();
       this.rooms.set(k, r);
     }
-    for (const p of this.made.values()) if (rooms.has(p.room)) this.light(p);
+    // Rooms without light of their own borrow from outside, so they follow when that changes.
+    for (const p of this.made.values()) if (rooms.has(p.room) || (rooms.has('') && !this.rooms.has(p.room))) this.light(p);
   }
 
   /** Drops the light of every room, for when another house comes up. The sky lights it until its own light is known. */
@@ -325,9 +326,10 @@ export class MaterialShop {
     delete defs.HDS_GRID;
     delete defs.HDS_BOX;
     p.envMap = r?.env ?? out?.env ?? null;
-    // A room that has not been worked out yet gets a little of the sky.
-    (u.ambient as { value: number }).value = p.room !== '' && !this.rooms.has(p.room) ? 0.06 : 1;
-    if (r?.volume) {
+    // A room whose surroundings have not been worked out yet gets a little of the sky.
+    (u.ambient as { value: number }).value = p.room !== '' && !this.rooms.get(p.room)?.env ? 0.06 : 1;
+    // The grid around the house knows nothing about the inside of a room.
+    if (r?.volume && (r !== out || p.room === '')) {
       defs.HDS_GRID = '';
       u.lightGrid!.value = r.volume;
       u.gridMin!.value = r.min;

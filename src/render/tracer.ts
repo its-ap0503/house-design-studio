@@ -289,6 +289,27 @@ export class Tracer {
     });
   }
 
+  /** The noise filter for a picture that was made elsewhere: gathered light and surfaces as in a `Frame`. Null when cancelled. */
+  async clean(width: number, height: number, sum: Float32Array, extra: Float32Array, samples: number, strength = 3): Promise<Float32Array<ArrayBuffer> | null> {
+    const f = await this.serial(async () => {
+      const px = width * height;
+      const mark = this.top;
+      const sumAt = this.bump(px * 16);
+      const extraAt = this.bump(px * 32);
+      const g: LiveFrame & { mark: number } = {
+        width, height, top: 0, samples, sum: new Float32Array(this.memory.buffer, sumAt, px * 4), extra: new Float32Array(this.memory.buffer, extraAt, px * 8), cam: 0, sumAt, extraAt, sceneId: this.sceneId, seed: 0, mark,
+      };
+      g.sum.set(sum);
+      g.extra.set(extra);
+      return g;
+    });
+    try {
+      return await this.smooth(f, strength);
+    } finally {
+      this.release(f);
+    }
+  }
+
   private points(op: 'probes' | 'lightAt', pts: Float32Array, stride: number, outStride: number, rays: number, maxDepth: number, batch: number): Promise<Float32Array<ArrayBuffer> | null> {
     return this.serial(async () => {
       const total = pts.length / stride;

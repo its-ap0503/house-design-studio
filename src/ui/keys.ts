@@ -46,6 +46,8 @@ function down(e: KeyboardEvent): void {
       return e.preventDefault();
     }
   }
+  // Setting up a picture: the same keys walk about.
+  if (panes.framing && !e.ctrlKey && !e.altKey && !e.metaKey && !(e.target instanceof HTMLInputElement) && navigator3d().key(e.code, true)) return e.preventDefault();
   if (!cmd || (!board && !EVERYWHERE.has(cmd.group) && cmd.id !== 'undo' && cmd.id !== 'redo' && !(cmd.id === 'delete' && s.workspace === 'structure'))) return;
   if (s.workspace === 'start' && cmd.group !== 'File' && cmd.group !== 'Help') return;
   if (e.repeat && cmd.group !== 'Edit') return e.preventDefault();

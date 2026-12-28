@@ -8,6 +8,7 @@ import { PlanPane } from './PlanPane';
 import { Library } from './panels/Library';
 import { PickerPanel, Properties } from './panels/Properties';
 import { Rail } from './Rail';
+import { Render } from './render/Render';
 import { StartPage } from './StartPage';
 import { Insights } from './insights/Insights';
 import { StatusBar } from './StatusBar';
@@ -108,7 +109,7 @@ export function App() {
     <div className="app">
       <TitleBar />
       <Guard what="This page">
-        {workspace === 'start' ? <StartPage /> : workspace === 'design' ? <Bench /> : workspace === 'structure' ? <Structure /> : workspace === 'blueprints' ? <Blueprints /> : workspace === 'insights' ? <Insights /> : <p className="empty">Not here yet</p>}
+        {workspace === 'start' ? <StartPage /> : workspace === 'design' ? <Bench /> : workspace === 'structure' ? <Structure /> : workspace === 'blueprints' ? <Blueprints /> : workspace === 'insights' ? <Insights /> : <Render />}
       </Guard>
       <Dialogs />
       <Toasts />
