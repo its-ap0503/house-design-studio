@@ -165,7 +165,7 @@ export function hatchTile(kind: HatchKind, s: number, color: string, width: numb
 }
 
 export class Painter {
-  constructor(private readonly g: CanvasRenderingContext2D, readonly view: PlanView, readonly look: Look, /** CSS pixels per paper millimetre. */ readonly px: number, private readonly project: Project | null) {}
+  constructor(private readonly g: CanvasRenderingContext2D, readonly view: PlanView, readonly look: Look, /** CSS pixels per paper millimetre. */ readonly px: number, private readonly project: Project | null, /** Texts smaller than this many pixels are left out. */ private readonly least = 5) {}
 
   colour(c: string | undefined): string {
     return c === undefined ? this.look.ink : c in this.look ? (this.look[c as Tone] as string) : c;
@@ -253,7 +253,7 @@ export class Painter {
     const { g, view: v, px } = this;
     // Sizes are cap heights; the font's capitals are 0.7 of its size.
     const size = (p.size * px) / 0.7;
-    if (size < 5) return;
+    if (size < this.least) return;
     const at = toScreen(v, p.at);
     g.setTransform(v.ratio, 0, 0, v.ratio, at.x * v.ratio, at.y * v.ratio);
     g.rotate(-(p.angle ?? 0));

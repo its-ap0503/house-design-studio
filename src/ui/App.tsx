@@ -1,5 +1,6 @@
 import { Component, type ReactNode, useEffect, useState } from 'react';
 import { type ViewMode, dismiss, setPrefs, setState, useStore } from '@/store/store';
+import { Blueprints } from './blueprints/Blueprints';
 import { Dialogs } from './dialogs';
 import { Grip, Seg, Tips } from './kit';
 import { listenKeys } from './keys';
@@ -105,7 +106,7 @@ export function App() {
     <div className="app">
       <TitleBar />
       <Guard what="This page">
-        {workspace === 'start' ? <StartPage /> : workspace === 'design' ? <Bench /> : <p className="empty">Not here yet</p>}
+        {workspace === 'start' ? <StartPage /> : workspace === 'design' ? <Bench /> : workspace === 'blueprints' ? <Blueprints /> : <p className="empty">Not here yet</p>}
       </Guard>
       <Dialogs />
       <Toasts />

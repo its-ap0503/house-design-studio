@@ -186,7 +186,11 @@ function handlers(): void {
   });
   ipcMain.handle('file:write', async (_e, path: unknown, bytes: Uint8Array) => safeWrite(check(path), bytes));
   ipcMain.handle('file:read', async (_e, path: unknown) => load(check(path)));
-  ipcMain.handle('file:reveal', (_e, path: unknown) => shell.showItemInFolder(check(path)));
+  ipcMain.handle('file:reveal', async (_e, path: unknown) => {
+    const p = check(path);
+    if (statSync(p).isDirectory()) await shell.openPath(p);
+    else shell.showItemInFolder(p);
+  });
   ipcMain.handle('file:folder', async (_e, files: { name: string; bytes: Uint8Array }[]) => {
     const r = await dialog.showOpenDialog(win!, { title: 'Choose a folder', properties: ['openDirectory', 'createDirectory'] });
     const dir = r.filePaths[0];
@@ -196,7 +200,29 @@ function handlers(): void {
       await safeWrite(path, f.bytes);
       allow(path);
     }
+    allow(dir);
     return dir;
+  });
+  ipcMain.handle('file:open-copy', async (_e, name: string, bytes: Uint8Array) => {
+    const clean = cleanName(name);
+    const ext = extname(clean).toLowerCase();
+    // Only documents. Nothing that Windows would run.
+    if (ext !== '.pdf') throw new Error('Only PDF files can be opened this way');
+    const dir = join(app.getPath('temp'), 'House Design Studio');
+    await mkdir(dir, { recursive: true });
+    for (let i = 1; i < 20; i++) {
+      const path = join(dir, i === 1 ? clean : `${basename(clean, extname(clean))} (${i})${ext}`);
+      try {
+        await writeFile(path, bytes);
+      } catch {
+        // PDF programs keep a file locked while it is open. The next name is free.
+        continue;
+      }
+      const problem = await shell.openPath(path);
+      if (problem) throw new Error(problem);
+      return;
+    }
+    throw new Error('Close some of the drawings that are open and try again');
   });
 
   ipcMain.handle('prefs:get', () => readFile(data('prefs.json'), 'utf8').catch(() => null));

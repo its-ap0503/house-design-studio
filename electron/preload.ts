@@ -16,6 +16,7 @@ const api: DesktopApi = {
   read: (path) => ipcRenderer.invoke('file:read', path),
   reveal: (path) => ipcRenderer.invoke('file:reveal', path),
   saveFolder: (files) => ipcRenderer.invoke('file:folder', files),
+  openCopy: (name, bytes) => ipcRenderer.invoke('file:open-copy', name, bytes),
   prefs: () => ipcRenderer.invoke('prefs:get'),
   setPrefs: (json) => ipcRenderer.invoke('prefs:set', json),
   keep: (id, name, path, bytes) => ipcRenderer.invoke('recovery:keep', id, name, path, bytes),

@@ -67,6 +67,12 @@ const web: DesktopApi = {
     for (const f of files) download(f.name, f.bytes);
     return 'Downloads';
   },
+  openCopy: async (name, bytes) => {
+    const type = name.endsWith('.pdf') ? 'application/pdf' : '';
+    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
   prefs: async () => localStorage.getItem('prefs'),
   setPrefs: async (json) => localStorage.setItem('prefs', json),
   keep: async (id, name, path, bytes) => {

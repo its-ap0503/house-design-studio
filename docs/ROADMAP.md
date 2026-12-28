@@ -16,6 +16,8 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - App window: plan and 3D side by side, tools, panels, search, dialogs, files, themes.
 - Design library: 1,060 designs in `src/data/designs.json`, gallery with search and filters, preview sheet with choices, furnishing in one step, colour schemes.
 - Coloured plans with tinted furniture, room labels that dodge the furniture, exact text widths.
+- Blueprints: cover, site plan, floor, furniture, ceiling and roof plans, elevations, sections, room walls, doors and windows, rooms, furniture; ink, colour and blueprint look; A4 to A0
+  and Arch B to D; PDF, DXF, SVG, PNG and printing; Blueprints screen with list, sheet and options.
 
 ## In progress
 
@@ -23,29 +25,8 @@ shine, textures and roof heights, and open as normal, fully editable projects.
    contact sheet of each kind before committing them. Then check that gallery cards, style cards, the library panel and the search dialog show them.
 2. **Checks still open in the gallery and design view**: plan tabs and choices in the design sheet, "Open this design", return of the camera, starred list, dark theme,
    the furnish dialog, the held picture after a jump, light after switching between two designs.
-3. **Blueprints**: `src/drawings/hidden.ts`, `gather.ts` and `cut.ts` are written and work: a front elevation and a section through the stairs of `d010` look right.
-   They take about 1 and 2 seconds. Look at more houses (pitched roofs, courts, pools, round and arched windows) with
-   `npx tsx --tsconfig tsconfig.json scripts/look/drawing.ts d010 section e stair` and `node scripts/look/shot.mjs out/look.png 1600 out/drawings/d010-section-e.svg`.
-   Still bare: no ground line, levels, hatches, notes or titles yet. Curtains draw too many lines in sections.
-
-## Next: blueprints
-
-Build in this order, each piece pure TypeScript with a unit test, and look at the result as a picture:
-
-- `elevation.ts`: four elevations named after the road side and the compass (front looks from the road). Strokes to prims; ground line 0.7 mm with an earth band; level marks
-  with heights at one side (ground ±0.00, plinth, each floor, roof, ridge); height chain at the other; hatches for brick, stone, cladding, roof tiles and seams taken from the
-  cells of the depth picture; two or three short diagonal strokes on glass; notes with leader lines for the main materials; optional 45° shadows; for the colour look a tinted
-  picture (material colour, sun and shadow) under the lines. Add an `image` prim for that.
-- `section.ts`: two sections by default, one through the stairs and one through the living room, or along section lines the user draws. Cut pieces with their hatch and a 0.5 mm
-  outline, sliced frames, what lies beyond from `lookAt` (cut pieces hide what is behind them), room names, clear heights, levels, foundation.
-- Interior elevations of kitchen, bathrooms and living room (`view: 'room'`), four walls in a row.
-- Door and window marks (D1, W1 …) by equal style, size and finish, shown on plans and elevations; schedule with a small drawing of each type.
-- Schedules: rooms (area, floor, walls, ceiling), doors, windows, furniture, finishes, areas.
-- `sheets.ts`: default set G-00 cover with picture and sheet list, A-01 site plan, A-1x floor plans, A-2x furniture plans, A-3x ceiling and electrical, roof plan, elevations, sections,
-  interior elevations, schedules, S-xx structure. Paper A4 to A0 and ARCH B to D, scale chosen from the usual list, title block (project, client, address, sheet, scale, date,
-  revision, drawn by, north). `SheetSettings` in `types.ts` already has size, style, excluded and revision; add per-sheet overrides (scale, options, position of views).
-- `pdf.ts` (pdf-lib, fonts embedded, true vector, real scale), `dxf.ts` (R12 or 2000, layers from `Pen.layer`, metres or millimetres), SVG and PNG.
-- `Blueprints` workspace: sheet list with thumbnails, the sheet with zoom and pan, options on the right, export and print. Generate in a worker with its own `HouseBuilder`.
+3. **Interiors with the grey tile floor** were rendered before 28 December 17:30 UTC with roof tiles instead of the porcelain tile (`tile-grey`, styles in lines 102, 111 and 138 of
+   `src/catalog/styles.ts`). Render those pictures again.
 
 ## Then: structure
 
@@ -71,6 +52,8 @@ portable), first-run tour, user guide, third-party licences, end-to-end tests of
 
 ## Small things noted
 
+- Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts); S sheets come with the structure tools;
+  no way yet to move a view on its sheet.
 - `itemFinishes` checks the catalogue default instead of the item's option for moulded wall panels.
 - The road is too light on the dark plan. The walk view without photo quality looks a little dim and green.
 - A change of window glass seen from indoors has never been looked at in photo quality.

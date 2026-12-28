@@ -357,3 +357,19 @@ table.data tr.group td { font-weight: 600; padding-top: 14px; }
 .preview-wait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(3px); }
 .preview-wait > span:last-child { position: relative; display: flex; align-items: center; gap: 11px; background: var(--panel); border-radius: 8px; padding: 9px 16px; font-weight: 500; box-shadow: var(--shadow); }
 .preview-wait .stand-in { position: absolute; inset: 0; opacity: 0.5; }
+
+/* Blueprints */
+.set-list { padding: 4px 8px 16px; }
+.set-list h3 { font-size: 12px; font-weight: 500; color: var(--ink-3); padding: 12px 8px 4px; }
+.set-row { display: flex; align-items: center; gap: 6px; border-radius: 6px; padding-right: 8px; }
+.set-row:hover { background: var(--sunk); }
+.set-row[aria-current='true'] { background: var(--accent-soft); }
+.set-row > button { border: 0; background: none; display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 5px 6px; text-align: left; border-radius: 6px; }
+.set-row canvas { width: 88px; flex: none; background: #fff; box-shadow: 0 0 0 1px var(--line-2); }
+.set-row[aria-current='true'] canvas { box-shadow: 0 0 0 2px var(--accent); }
+.set-row span { min-width: 0; line-height: 1.3; }
+.set-row b { display: block; font-weight: 500; font-size: 12px; color: var(--ink-3); }
+.set-row[aria-current='true'] b { color: var(--accent); }
+.set-row.out > button { opacity: 0.45; }
+.set-row input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; flex: none; cursor: pointer; }
+.press { border-top: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; flex: none; }

@@ -49,6 +49,8 @@ export interface DesktopApi {
   reveal(path: string): Promise<void>;
   /** Asks for a folder and writes several files into it. */
   saveFolder(files: { name: string; bytes: Uint8Array }[]): Promise<string | null>;
+  /** Opens a copy in the program Windows uses for such files, for printing. */
+  openCopy(name: string, bytes: Uint8Array): Promise<void>;
   prefs(): Promise<string | null>;
   setPrefs(json: string): Promise<void>;
   keep(id: string, name: string, path: string | null, bytes: Uint8Array): Promise<void>;

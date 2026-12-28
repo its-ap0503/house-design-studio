@@ -37,7 +37,7 @@
 | Drawings | `src/drawings/*` | see below |
 | UI | `src/ui/kit.tsx` | Button, IconButton, Seg, Row, Section, Num, Slider, Toggle, Select, Text, Dialog, Menu |
 
-`src/dev.ts` puts `window.hds = { store, panes, live, nav }` on the page for tests in Chrome.
+`src/dev.ts` puts `window.hds = { store, press, panes, live, nav }` on the page for tests in Chrome.
 
 ## Light
 
@@ -48,7 +48,7 @@ The scene format is meant to be shared with a WebGPU backend.
 
 ## Drawings
 
-- A drawing is a list of `Prim` (line, path, arc, text) in model metres. Pens are in paper millimetres; `mm` is the size of one paper millimetre in model metres (0.1 at 1:100).
+- A drawing is a list of `Prim` (line, path, arc, text, image) in model metres. Pens are in paper millimetres; `mm` is the size of one paper millimetre in model metres (0.1 at 1:100).
   Colours are tones (`ink soft faint paper poche accent`) or hex; `LOOKS` turns tones into colour, ink, dark or blueprint.
 - `drawPlan(project, levelId, options)` serves the editor and the printed sheets alike; `autoDimensions` adds the chains; `Painter` draws on a canvas, `toSvg` writes SVG.
 - `textwidth.ts` has exact letter widths of the drawing font (IBM Plex Sans Condensed): `textWidth`, `wrapText`, `clipText`. Sizes are cap heights.
@@ -56,10 +56,19 @@ The scene format is meant to be shared with a WebGPU backend.
   stretches that can be seen and where the surfaces on both sides differ. Result: strokes of four classes (1 thin, 2 step, 3 big step, 4 outline), pens 0.13, 0.25, 0.35, 0.5 mm.
 - `gather.ts` picks what a view shows (`outside`, `section`, `room`); `extent` measures it.
 - `cut.ts` works out what a vertical plane cuts through, by material (`cutHouse`), and slices thin things such as window frames (`sliceMeshes`). `CUT_HATCH` has the hatches.
+- `elevation.ts`, `section.ts` (also room walls) and `upright.ts` (heights, ground, surface patterns, colours with shadows, finish tags) return `{ prims, box, house, finishes }`.
+  They take `Built`, which is what `HouseBuilder.build` gives. `marks.ts` numbers doors and windows (D1, W1).
+- `sheets.ts`: `sheetSet(built)` lists the sheets without drawing them; `drawSheet(set, id)` draws one. A `Sheet` has `parts`, each with prims, `mm` (metres per paper millimetre,
+  1 for things drawn in millimetres) and the place of its zero on the paper. A sheet is added with `add(id, number, title, group, () => body)`; `body` has `views` (scale and place are
+  chosen) or `free` (places itself), plus `keys` for the strip on the right. All floor plans share one scale. Ids: `plan-<level id>`, `walls-<room id>`, `elevations-1`.
+- Files: `pdf.ts` (`pdfFile`, sheets added one by one, layers, page labels, no shrinking when printed), `dxf.ts` (`sheetDxf`, AutoCAD 2000, real size in mm or inches), `svg.ts`
+  (`sheetSvg`), `src/ui/blueprints/view.ts` (`sheetPng`). `layers.ts` names every `Pen.layer`; a new layer needs a line there. Check DXF files with ezdxf's `audit()`.
+- `press.worker.ts` draws the sheets for the Blueprints screen; `src/ui/blueprints/press.ts` talks to it and sends only the top-level parts of the project that changed.
 - Glyphs the drawing font lacks: ⌀ ⊥ ∠ □ △ ● ■. The icon set has no stairs icon; `StairIcon` is in `Rail.tsx`.
 
 ## Pitfalls met so far
 
 - `Rng.weighted` takes pairs `[value, weight]`. `sunHours(lat, day)` in that order. `Room` has `roomType`, not `type`.
 - Windows headers define `near` and `far` as macros; `native/main.c` undefines them.
+- Two materials with one id: the second silently won, and kitchens got roof tiles on the floor. `materials.ts` now throws.
 - Rounded furniture options must exist in the catalogue (`tests/unit/library.test.ts` checks them).
