@@ -4,15 +4,18 @@ import type { Item, MaterialRef, Vec3 } from '@/model/types';
 import type { ItemDef, OptionValue, Shape } from './kit';
 import { BATH } from './bath';
 import { BEDS } from './beds';
+import { DECOR, ELECTRONICS, POOJA } from './decor';
 import { KITCHEN } from './kitchen';
 import { LIGHTING } from './lighting';
+import { LEISURE, OUTDOOR, SERVICES } from './outdoor';
+import { PLANTS } from './plants';
 import { SEATING } from './seating';
 import { STORAGE } from './storage';
 import { TABLES } from './tables';
 
 export type { ItemDef, ItemGroup, OptionDef, OptionValue, Shape } from './kit';
 
-export const ITEMS: readonly ItemDef[] = [...SEATING, ...TABLES, ...BEDS, ...STORAGE, ...KITCHEN, ...BATH, ...LIGHTING];
+export const ITEMS: readonly ItemDef[] = [...SEATING, ...TABLES, ...BEDS, ...STORAGE, ...KITCHEN, ...BATH, ...LIGHTING, ...DECOR, ...ELECTRONICS, ...POOJA, ...PLANTS, ...OUTDOOR, ...LEISURE, ...SERVICES];
 
 const BY_ID = new Map(ITEMS.map((d) => [d.id, d]));
 
