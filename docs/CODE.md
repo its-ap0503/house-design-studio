@@ -116,7 +116,7 @@ A room without light of its own borrows a little of the sky (`MaterialShop.light
 - `pipes.ts` finds places for pipes on the outer walls (`outsideAt` weighs distance, windows, the front, other rooms and balconies), then lays waste, water and the drains to the road.
   Ground floor waste goes straight out under the floor.
 - `src/drawings/service-plans.ts` draws the sheets E-1x, E-2x, E-31, P-1x, P-21 and P-31. `Texts` finds free places for small texts. Plan tools: `service` places a point, `link`
-  chooses what a switch turns on. `src/ui/points.ts` has the command and the hint that points are out of date.
+  chooses what a switch turns on. `src/build/plates.ts` puts switches, sockets, boards and alarms on the walls in 3D. `src/ui/points.ts` has the command and the hint that points are out of date.
 
 ## Insights
 

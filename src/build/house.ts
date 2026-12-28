@@ -11,6 +11,7 @@ import type {
 } from '@/model/types';
 import { MeshBuilder } from './mesh';
 import { type Chunk, PartSet, flat } from './parts';
+import { buildPlates } from './plates';
 import { buildRailing, railingMaterials } from './railing';
 import { buildRoof } from './roofs';
 import { buildStair, prism, stairLayout, stairMaterials } from './stairs';
@@ -1139,6 +1140,10 @@ export class HouseBuilder {
     for (const e of ctx.byKind.railing) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildRailingEntity(ctx, e)));
     const ground = [project.levels, ctx.geoms[0], ...ctx.byKind.slab.filter((s) => !s.hidden)];
     for (const e of ctx.byKind.item) if (!e.hidden) chunks.push(this.use(e.id, [e, ...ground, ctx.geoms.find((g) => g.level.id === e.levelId)], () => this.items(ctx, e)));
+    ctx.levels.forEach((level, i) => {
+      const points = ctx.byKind.service.filter((s) => s.levelId === level.id && !s.hidden);
+      if (points.length) chunks.push(this.use(`plates:${level.id}`, [ctx.geoms[i], level, ...points], () => buildPlates(ctx, i, points)));
+    });
     const site = [project.site, facade, ctx.geoms[0], ...ctx.byKind.slab];
     const old = this.siteMemo;
     if (old && old.deps.length === site.length && old.deps.every((d, i) => d === site[i])) chunks.push(...old.value);

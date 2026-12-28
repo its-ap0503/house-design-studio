@@ -83,6 +83,27 @@ describe.each(HOMES)('points of $id', ({ p, ctx }) => {
   });
 });
 
+describe('switches and sockets in 3D', () => {
+  it('lie flat on a wall, at the height of their point, and look into the room', () => {
+    const { p, ctx } = HOMES[1]!;
+    const { chunks } = new HouseBuilder(buildItem, buildSite).build(p);
+    const plates = chunks.filter((c) => c.id.startsWith('plates:')).flatMap((c) => c.instances);
+    const wanted = pointsOf(p).filter((s) => ['switch', 'socket', 'socket-power', 'db', 'bell', 'tv', 'data', 'exhaust', 'ac-point', 'geyser-point', 'smoke'].includes(s.type));
+    expect(plates.length).toBe(wanted.length);
+    for (const i of plates) {
+      const s = p.entities[i.entityId!] as ServicePoint;
+      const g = ctx.geoms.find((q) => q.level.id === s.levelId)!;
+      expect(i.matrix[13]).toBeCloseTo(g.level.elevation + s.z, 3);
+      if (s.type === 'smoke') continue;
+      const at = { x: i.matrix[12]!, y: -i.matrix[14]! };
+      // Local z leads away from the wall, to where the symbol stands on the plan.
+      const out = { x: i.matrix[8]!, y: -i.matrix[10]! };
+      expect(dist(at, s.position)).toBeLessThan(0.12);
+      expect((s.position.x - at.x) * out.x + (s.position.y - at.y) * out.y).toBeGreaterThan(0.05);
+    }
+  });
+});
+
 describe('points set out again', () => {
   it('keeps ids and what was changed by hand', () => {
     const p = fitted('m020');

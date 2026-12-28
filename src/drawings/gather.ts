@@ -112,6 +112,7 @@ export function gather(ctx: HouseContext, chunks: readonly Chunk[], o: GatherOpt
       const e = i.entityId ? project.entities[i.entityId] : undefined;
       let how: 'full' | 'outline' | null = 'full';
       if (e?.kind === 'item') how = itemShown(e);
+      else if (e?.kind === 'service') how = o.view === 'room' && target && e.levelId === o.room!.levelId && pointInRegion(e.position, target.region) && away(e.position) >= 0 ? 'outline' : null;
       else if (e?.kind === 'opening' && o.view === 'room') {
         const g = homes.get(e.levelId)?.walls.get(e.wallId);
         if (!g || e.levelId !== o.room!.levelId || !target?.faces.some((q) => q.wallId === e.wallId)) how = null;
