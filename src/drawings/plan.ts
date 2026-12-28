@@ -451,7 +451,7 @@ function site(p: Project, o: PlanOptions): Drawn[] {
   const w = span + 3;
   const edge = pen('site', 0.25, 'soft');
   const road: Prim[] = [
-    { k: 'path', closed: true, pts: [mad(near, along, -w), mad(near, along, w), mad(far, along, w), mad(far, along, -w)], fill: { color: o.rooms === 'none' ? 'paper' : '#d9dadb', opacity: 0.7 } },
+    { k: 'path', closed: true, pts: [mad(near, along, -w), mad(near, along, w), mad(far, along, w), mad(far, along, -w)], fill: { color: o.rooms === 'none' ? 'paper' : 'faint', opacity: o.rooms === 'none' ? 0.7 : 0.3 } },
     { k: 'line', a: mad(near, along, -w), b: mad(near, along, w), pen: edge },
     { k: 'line', a: mad(far, along, -w), b: mad(far, along, w), pen: edge },
     { k: 'line', a: mad(mid(near, far), along, -w), b: mad(mid(near, far), along, w), pen: pen('site', 0.18, 'faint', [5, 3]) },

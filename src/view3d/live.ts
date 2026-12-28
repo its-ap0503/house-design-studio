@@ -467,6 +467,8 @@ export class LiveView {
     const old = this.materials.roomLight('');
     this.materials.setLight(new Map([['', { volume: old?.volume ?? null, min: old?.min ?? new THREE.Vector3(), size: old?.size ?? new THREE.Vector3(1, 1, 1), dims: old?.dims ?? new THREE.Vector3(1, 1, 1), env: this.skyEnv, box: null, eye: new THREE.Vector3(), lent: old?.lent }]]));
     this.fitSun();
+    // A first guess for the moment until the brightness has been measured. Most views are of a sunny day.
+    if (this.wanted === null && sky.sunE[0] + sky.sunE[1] > 0 && !this.inRoom()) this.exposure = -3.8;
   }
 
   // ---------- drawing ----------
@@ -657,7 +659,8 @@ export class LiveView {
   private reading = false;
   protected measure(): void {
     this.metered++;
-    if (this.reading || (this.wanted !== null && this.metered % 6 && !this.photoOn)) return;
+    // Without its sky the house is almost dark, which would make the next moments far too bright.
+    if (!this.skyThere || this.reading || (this.wanted !== null && this.metered % 6 && !this.photoOn)) return;
     this.reading = true;
     void this.brightness().then(
       (ev) => {
