@@ -124,7 +124,7 @@ export class LiveView {
   private bounds = new THREE.Box3();
 
   private tracer: Tracer | null = null;
-  private tracerAsked = false;
+  private starting: Promise<Tracer | null> | null = null;
   private turn = 0;
   private sceneStale = true;
   private lightStale = true;
@@ -773,16 +773,19 @@ export class LiveView {
     };
   }
 
-  private async engine(): Promise<Tracer | null> {
-    if (!this.tracer && !this.tracerAsked && Tracer.supported()) {
-      this.tracerAsked = true;
+  /** The light engine, started once. Whoever asks while it starts waits for the same one. */
+  private engine(): Promise<Tracer | null> {
+    this.starting ??= (async () => {
+      if (!Tracer.supported()) return null;
       const cores = navigator.hardwareConcurrency || 4;
-      this.tracer = await Tracer.create(cores > 4 ? cores - 1 : cores).catch((err) => {
+      try {
+        this.tracer = await Tracer.create(cores > 4 ? cores - 1 : cores);
+      } catch (err) {
         console.error('Renderer:', err);
-        return null;
-      });
-    }
-    return this.tracer;
+      }
+      return this.tracer;
+    })();
+    return this.starting;
   }
 
   private report(stage: LiveStatus['stage'], samples = 0): void {

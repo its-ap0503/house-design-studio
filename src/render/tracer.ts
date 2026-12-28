@@ -8,10 +8,16 @@ const PAGE = 65536;
 const STACK = 1 << 20;
 const CAMERA_BYTES = 128;
 
+export type View = Pick<CameraView, 'position' | 'target' | 'fov' | 'aperture' | 'focus'>;
+/** First row and the one after the last. */
+export type Band = readonly [number, number];
+
 /** A picture being built up sample by sample. */
 export interface Frame {
   width: number;
   height: number;
+  /** Row of the whole picture that is the first one here. Large pictures are made in bands. */
+  top: number;
   /** Samples taken so far for every pixel. */
   samples: number;
   /** Sum of light: rgb and squared brightness for every pixel. */
@@ -28,6 +34,29 @@ interface LiveFrame extends Frame {
   seed: number;
 }
 
+/** A loaded scene with its trees and light tables, as the graphics card wants it. Copies, so they stay good when another scene is loaded. */
+export interface BuiltScene {
+  nodes: Uint8Array<ArrayBuffer>;
+  packets: Uint8Array<ArrayBuffer>;
+  /** Triangles, corners, instances, slots, materials, texture table, zones, windows and lamps, one after another. */
+  geo: Uint8Array<ArrayBuffer>;
+  texels: Uint8Array<ArrayBuffer>;
+  /** The sky, then the tables to pick directions from it. */
+  env: Uint8Array<ArrayBuffer>;
+  /** Where each part of `geo` starts, in words, in the order above. */
+  at: number[];
+  zones: number;
+  portals: number;
+  lights: number;
+  root: number;
+  sky: [number, number];
+  lightPower: number;
+  envSum: number;
+  sunDir: [number, number, number];
+  sunE: [number, number, number];
+  sunCos: number;
+}
+
 /** Path tracer on all processor cores. One scene is loaded at a time; calls wait for each other in order. */
 export class Tracer {
   private workers: Worker[] = [];
@@ -40,6 +69,8 @@ export class Tracer {
   private top = 0;
   private scene = 0;
   private sceneId = 0;
+  private block = 0;
+  private texBytes = 0;
   private failure: Error | null = null;
 
   private constructor(readonly threads: number) {}
@@ -137,7 +168,39 @@ export class Tracer {
       const used = await this.call(this.workers[0]!, { op: 'build', scene: this.scene, block: blockAt, tex: texAt, mem: memAt, memSize, tmp: tmpAt, tmpSize });
       if (!used) throw new Error('The scene is too large for the memory set aside for it');
       this.top = align(memAt + used);
+      this.block = blockAt;
+      this.texBytes = tex.byteLength;
       this.sceneId++;
+    });
+  }
+
+  /** Copies the loaded scene out for the graphics card. */
+  built(): Promise<BuiltScene> {
+    return this.serial(async () => {
+      const u = new Uint32Array(this.memory.buffer);
+      const f = new Float32Array(this.memory.buffer);
+      const s = this.scene / 4;
+      const hd = this.block / 4;
+      const take = (at: number, bytes: number): Uint8Array => new Uint8Array(this.memory.buffer, at, bytes);
+      const join = (parts: Uint8Array[]): { all: Uint8Array<ArrayBuffer>; at: number[] } => {
+        const at: number[] = [];
+        let n = 0;
+        for (const p of parts) { at.push(n / 4); n += p.byteLength; }
+        const all = new Uint8Array(Math.max(16, n));
+        parts.forEach((p, i) => all.set(p, at[i]! * 4));
+        return { all, at };
+      };
+      // The order of the pointers and numbers is that of `Scene` in native/kernel.h.
+      const [zones, portals, lights, w, h] = [u[s + 19]!, u[s + 17]!, u[s + 14]!, u[s + 23]!, u[s + 24]!];
+      const geo = join([
+        take(u[s + 5]!, u[hd + 6]! * 16), take(u[s + 6]!, u[hd + 3]! * 12), take(u[s + 7]!, u[s + 8]! * 128), take(u[s + 9]!, u[hd + 10]! * 8), take(u[s + 10]!, u[hd + 12]! * 96),
+        take(u[s + 11]!, u[hd + 14]! * 16), take(u[s + 18]!, zones * 16), take(u[s + 16]!, portals * 64), take(u[s + 13]!, lights * 80),
+      ]);
+      return {
+        nodes: join([take(u[s]!, u[s + 2]! * 128)]).all, packets: join([take(u[s + 1]!, u[s + 3]! * 160)]).all, geo: geo.all, at: geo.at, texels: join([take(u[s + 12]!, this.texBytes)]).all,
+        env: join([take(u[s + 20]!, w * h * 12), take(u[s + 21]!, (w + 1) * h * 4), take(u[s + 22]!, (h + 1) * 4)]).all,
+        zones, portals, lights, root: u[s + 4]!, sky: [w, h], lightPower: f[s + 15]!, envSum: f[s + 25]!, sunDir: [f[s + 26]!, f[s + 27]!, f[s + 28]!], sunE: [f[s + 29]!, f[s + 30]!, f[s + 31]!], sunCos: f[s + 32]!,
+      };
     });
   }
 
@@ -149,9 +212,9 @@ export class Tracer {
   }
 
   /** Starts a picture. Room for it is taken after the scene and given back by `release` or the next `load`. */
-  frame(view: Pick<CameraView, 'position' | 'target' | 'fov' | 'aperture' | 'focus'>, o: FrameOptions, seed = 1): Promise<Frame> {
+  frame(view: View, o: FrameOptions, seed = 1, band: Band = [0, o.height]): Promise<Frame> {
     return this.serial(async () => {
-      const px = o.width * o.height;
+      const px = o.width * (band[1] - band[0]);
       const mark = this.top;
       const cam = this.bump(CAMERA_BYTES);
       const sumAt = this.bump(px * 16);
@@ -161,7 +224,7 @@ export class Tracer {
       const extra = new Float32Array(this.memory.buffer, extraAt, px * 8);
       sum.fill(0);
       extra.fill(0);
-      const f: LiveFrame & { mark: number } = { width: o.width, height: o.height, samples: 0, sum, extra, cam, sumAt, extraAt, sceneId: this.sceneId, seed, mark };
+      const f: LiveFrame & { mark: number } = { width: o.width, height: band[1] - band[0], top: band[0], samples: 0, sum, extra, cam, sumAt, extraAt, sceneId: this.sceneId, seed, mark };
       return f;
     });
   }
@@ -180,7 +243,9 @@ export class Tracer {
     return this.serial(async () => {
       if (l.sceneId !== this.sceneId) return false;
       const ok = await this.all({
-        op: 'tiles', scene: this.scene, cam: l.cam, x0: 0, y0: 0, x1: l.width, y1: l.height, size: tile, first: l.samples, count, seed: l.seed, sum: l.sumAt, extra: l.extraAt,
+        // The kernel counts rows from the top of the picture, so the start of a band is moved back by those that are left out.
+        op: 'tiles', scene: this.scene, cam: l.cam, x0: 0, y0: l.top, x1: l.width, y1: l.top + l.height, size: tile, first: l.samples, count, seed: l.seed,
+        sum: l.sumAt - l.top * l.width * 16, extra: l.extraAt - l.top * l.width * 32,
       });
       if (ok) l.samples += count;
       return ok;
