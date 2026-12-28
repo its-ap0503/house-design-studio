@@ -1,11 +1,12 @@
 import { supportHeight } from '@/build/support';
 import { openingStyle } from '@/catalog/openings';
 import { type Region, bounds, distanceToRing, offsetRegions, pointInRegion, region, regionArea, simplifyRing, subtract, unionRegions } from '@/geometry/polygon';
-import { add, clamp, dist, mad, mul, perp } from '@/geometry/vec';
+import { add, clamp, dist, mad, mul, nearestOnSegment, perp } from '@/geometry/vec';
 import { newItem } from '@/model/create';
 import { Rng } from '@/model/rng';
 import type { Item, MaterialRef, Opening, Slab, SlabUse, Vec2, Vec3, Wall } from '@/model/types';
 import { type Shell, rectOf } from './building';
+import { houseCamera } from './cameras';
 import { carPaint, furnishSlab } from './furnish';
 import type { Rect } from './layout';
 import { turnTo } from './placer';
@@ -179,8 +180,9 @@ function walls(y: Yard): void {
   const post = 0.36;
   const stops = [...y.gates].sort((a, b) => a.x - b.x);
   const open = outside.fence !== 'solid';
-  const high = { modest: 1.3, medium: 1.5, luxury: 1.6 }[tier];
-  const gateHigh = open ? high : high + 0.15;
+  // Low enough at the street for the house and its garden to be seen.
+  const high = open ? { modest: 1.25, medium: 1.4, luxury: 1.5 }[tier] : { modest: 1.05, medium: 1.1, luxury: 1.15 }[tier];
+  const gateHigh = open ? high : high + 0.2;
   const left = h.spec.yard.left > 0.25;
   const right = h.spec.yard.right > 0.25;
   const wood = outside.fence === 'wood';
@@ -198,12 +200,17 @@ function walls(y: Yard): void {
   }
   run(at, x1 - 0.1);
   const side = { modest: 1.5, medium: 1.7, luxury: 2 }[tier];
+  // The side walls are low beside the front garden and higher beside the house.
+  const step = Math.min(y1 - 1, h.box.y0 - 0.4);
+  const plain = { plinthMaterial: tier === 'luxury' ? outside.boundary : facade.wall };
   const path: Vec2[] = [];
-  if (left) path.push({ x: x0 + 0.1, y: front }, { x: x0 + 0.1, y: y1 - 0.1 });
+  const tall = step > 1.2;
+  if (left) path.push({ x: x0 + 0.1, y: tall ? step : front }, { x: x0 + 0.1, y: y1 - 0.1 });
   else path.push({ x: x0 + 0.1, y: y1 - 0.1 });
   path.push({ x: x1 - 0.1, y: y1 - 0.1 });
-  if (right) path.push({ x: x1 - 0.1, y: front });
-  h.draft.railing(y.ground, path, 'boundary', wood ? 'wood' : 'solid', side, wood ? extra : { plinthMaterial: tier === 'luxury' ? outside.boundary : facade.wall });
+  if (right) path.push({ x: x1 - 0.1, y: tall ? step : front });
+  h.draft.railing(y.ground, path, 'boundary', wood ? 'wood' : 'solid', side, wood ? extra : plain);
+  if (tall) for (const [on, x] of [[left, x0 + 0.1], [right, x1 - 0.1]] as const) if (on) h.draft.railing(y.ground, [{ x, y: front }, { x, y: step - 0.05 }], 'boundary', wood ? 'wood' : open ? outside.fence : 'solid', high, wood || open ? extra : { plinthMaterial: outside.boundary });
   // Name plate and lamps at the gate.
   const main = stops.find((g) => !g.car) ?? stops[0];
   if (main && tier !== 'modest') for (const k of [-1, 1]) y.put('garden-light', { x: main.x + k * (main.w / 2 + 0.7), y: 0.55 }, 0, [0.14, 0.14, 0.6], { style: 'bollard' });
@@ -256,7 +263,7 @@ function terraces(y: Yard): void {
       steps(y, mad(f.at, f.out, 0), f.out, f.opening.width + 0.3, outside.deck);
       continue;
     }
-    const d = Math.min(free, { modest: 1.3, medium: 2.8, luxury: 4 }[tier]);
+    const d = Math.min(free, y.o.pool && f.out.y > 0.5 ? 3.2 : { modest: 1.3, medium: 2.8, luxury: 4 }[tier]);
     const base = level ? f.at.y : f.at.x;
     const k = level ? f.out.y : f.out.x;
     const ring = level ? rectOf(box(lo, base - k * 0.02, hi, base + k * d)) : rectOf(box(base - k * 0.02, lo, base + k * d, hi));
@@ -416,6 +423,13 @@ function trees(y: Yard): void {
   const want = clamp(Math.round(area / { modest: 45, medium: 55, luxury: 60 }[tier]), tier === 'modest' ? 1 : 2, tier === 'luxury' ? 10 : 5);
   const beds0 = Object.values(h.project.entities).filter((e): e is Slab => e.kind === 'slab' && e.use === 'bed').map((s) => region(s.polygon, s.holes));
   const blocked = subtract(y.taken, beds0);
+  // Crowns stay off the drive and the gates.
+  const ways = [...(y.drive ? [y.drive] : []), ...y.gates.map((g) => box(g.x - g.w / 2, 0, g.x + g.w / 2, 1))];
+  const gap = (q: Rect, p: Vec2): number => Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.y0 - p.y, 0, p.y - q.y1));
+  // Where people stand to look at the house, and what they come to see.
+  const eyes = (['corner', 'corner2', 'front'] as const).map((k) => houseCamera(h.project, k).position).map(([x, , z]) => ({ x, y: -z }));
+  const sights = [h.entry?.at, { x: (h.box.x0 + h.box.x1) / 2, y: h.box.y0 }].filter((q): q is Vec2 => !!q);
+  const hides = (p: Vec2, r0: number): number => eyes.reduce((n, e) => n + sights.filter((q) => nearestOnSegment(p, e, q).distance < r0 * 0.9).length, 0);
   for (let i = 0; i < want; i++) {
     const [type, options, w, hh] = kinds[(i + r.int(0, 1)) % kinds.length]!;
     let best: { p: Vec2; k: number; r: number } | null = null;
@@ -423,14 +437,20 @@ function trees(y: Yard): void {
       const p = { x: r.range(plot.x0 + 0.6, plot.x1 - 0.6), y: r.range(plot.y0 + 0.9, plot.y1 - 0.6) };
       if (blocked.some((g) => pointInRegion(p, g) || distanceToRing(p, g.outer) < 0.45)) continue;
       const house = y.toHouse(p);
-      const rad0 = Math.min((w / 2) * r.range(0.85, 1.1), house - 0.15);
+      let rad0 = Math.min((w / 2) * r.range(0.85, 1.1), house - 0.15);
       if (rad0 < (w / 2) * 0.55 || house < 1) continue;
       if (y.trees.some((t) => dist(t.at, p) < (t.r + rad0) * 0.8)) continue;
-      // Trees frame the front of the house and do not hide it.
-      const front = p.y < h.box.y0;
-      const middle = front && p.x > h.box.x0 + 1 && p.x < h.box.x1 - 1;
-      if (middle && (rad0 > 1 || type !== 'conifer') && tier !== 'luxury') continue;
-      const k = rad0 * 1.2 + (middle ? -4 : 0) + (front ? 1 : 0) + (y.trees.filter((t) => t.at.y < h.box.y0).length > 1 && front ? -2.5 : 0) + r.next();
+      if (ways.some((q) => gap(q, p) < rad0 * 0.55)) continue;
+      // Trees frame the front of the house and do not hide it: small ones, at the edges of the plot.
+      const front = p.y < h.box.y0 + 1;
+      const inFront = y.trees.filter((t) => t.at.y < h.box.y0 + 1);
+      if (front) {
+        const edge = Math.min(p.x - plot.x0, plot.x1 - p.x);
+        const slim = type === 'conifer' || (type === 'palm' && options?.style !== 'fan');
+        if (inFront.length >= (tier === 'luxury' ? 3 : 1) || (!slim && (edge > wide(plot) * 0.2 || p.y > h.spec.yard.front * 0.55)) || (slim && edge > wide(plot) * 0.34)) continue;
+        if (!slim) rad0 = Math.min(rad0, { modest: 0.95, medium: 1.25, luxury: 1.7 }[tier]);
+      }
+      const k = rad0 * 1.2 + (front ? 1 - hides(p, rad0) * 0.6 : 0) + r.next();
       if (!best || k > best.k) best = { p, k, r: rad0 };
     }
     if (!best) continue;
@@ -456,13 +476,25 @@ function apron(y: Yard): void {
 
 // ---------- the face of the house ----------
 
+interface Blank {
+  x0: number;
+  x1: number;
+  y: number;
+  top: number;
+  /** Already clad in the second material. */
+  clad: boolean;
+}
+
 /** Stretches of the front without doors, windows, balconies or anything else, from the ground up. */
-function blanks(y: Yard): { x0: number; x1: number; y: number; top: number }[] {
+function blanks(y: Yard): Blank[] {
   const { h } = y;
-  const out: { x0: number; x1: number; y: number; top: number }[] = [];
+  const out: Blank[] = [];
+  const skins: { y: number; x0: number; x1: number }[] = [];
   const at = new Map<string, { y: number; bits: [number, number][] }>();
   for (const e of Object.values(h.project.entities)) {
-    if (e.kind !== 'wall' || e.role !== 'exterior' || e.levelId !== y.ground || Math.abs(e.a.y - e.b.y) > 1e-6) continue;
+    if (e.kind !== 'wall' || e.role !== 'exterior' || Math.abs(e.a.y - e.b.y) > 1e-6) continue;
+    if (e.finishLeft || e.finishRight) skins.push({ y: e.a.y, x0: Math.min(e.a.x, e.b.x), x1: Math.max(e.a.x, e.b.x) });
+    if (e.levelId !== y.ground) continue;
     const m = { x: (e.a.x + e.b.x) / 2, y: e.a.y - 0.4 };
     if (h.outline[0]!.some((g) => pointInRegion(m, g))) continue;
     const k = e.a.y.toFixed(2);
@@ -490,7 +522,7 @@ function blanks(y: Yard): { x0: number; x1: number; y: number; top: number }[] {
       if (h.entry && Math.abs(h.entry.at.y - yy) < 0.5) cut(h.entry.at.x - h.entry.wide / 2 - 0.1, h.entry.at.x + h.entry.wide / 2 + 0.1);
       const levels = h.project.levels;
       const top = levels[floors - 1]!.elevation + levels[floors - 1]!.height;
-      for (const [x0, x1] of free) out.push({ x0, x1, y: yy - HALF, top });
+      for (const [x0, x1] of free) out.push({ x0, x1, y: yy - HALF, top, clad: skins.some((q) => Math.abs(q.y - yy) < 0.05 && q.x0 < x1 - 0.1 && q.x1 > x0 + 0.1) });
     }
   }
   return out.sort((a, b) => b.x1 - b.x0 - a.x1 + a.x0);
@@ -508,7 +540,7 @@ function features(y: Yard): void {
   const flat = facade.roof.styles[0] === 'flat';
 
   /** Covers a blank part of the front with something, as high as the wall. */
-  const cover = (q: { x0: number; x1: number; y: number; top: number }, style: string, material: MaterialRef, thick: number, from = 0, most = 99): void => {
+  const cover = (q: Blank, style: string, material: MaterialRef, thick: number, from = 0, most = 99): void => {
     const w = Math.min(q.x1 - q.x0, 9);
     for (let z = from; z < Math.min(q.top, most) - 0.05; z += 6) {
       const tall = Math.min(6, Math.min(q.top, most) - z);
@@ -516,23 +548,24 @@ function features(y: Yard): void {
       y.put('wall-panel', { x: (q.x0 + q.x1) / 2, y: q.y - thick / 2 }, 0, [w, thick, tall], { style }, z, { panel: material, trim: colour.frame, back: colour.accent });
     }
   };
-  const next = (least: number): (typeof free)[number] | undefined => {
-    const i = free.findIndex((q) => q.x1 - q.x0 >= least);
+  const next = (least: number, plain = false): Blank | undefined => {
+    const i = free.findIndex((q) => q.x1 - q.x0 >= least && !(plain && q.clad));
     return i < 0 ? undefined : free.splice(i, 1)[0];
   };
 
   if (has('stone')) {
-    const q = next(0.7);
-    if (q) cover(q, 'stone', colour.accent, 0.08);
-    const p = tier === 'luxury' ? next(1) : undefined;
-    if (p) cover(p, 'stone', colour.accent, 0.08);
+    const stone = /ledge|stone|brick|laterite|travertine/.test(colour.accent) ? colour.accent : colour.plinth;
+    const q = next(0.7, true);
+    if (q) cover(q, 'stone', stone, 0.08);
+    const p = tier === 'luxury' ? next(1, true) : undefined;
+    if (p) cover(p, 'stone', stone, 0.08);
   }
   if (has('greenwall')) {
     const q = next(1);
     if (q) y.put('green-wall', { x: (q.x0 + q.x1) / 2, y: q.y - 0.11 }, 0, [Math.min(8, q.x1 - q.x0 - 0.1), 0.2, Math.min(7, q.top - 0.6)], undefined, 0.45);
   }
   if (has('slats')) {
-    const q = next(0.6);
+    const q = next(0.6, true);
     const wood = /clad|cedar|teak|oak|walnut|wood|slat/.test(colour.accent) ? colour.accent : /teak|oak|walnut|wood|clad/.test(colour.door) ? colour.door : colour.frame;
     if (q) cover(q, 'slats', wood, 0.09, 0.05);
   }

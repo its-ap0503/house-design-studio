@@ -1324,10 +1324,22 @@ function deck(p: P): void {
   const { r } = p;
   const b = bounds(p.region.outer);
   const c = heart(p);
-  const big = p.area > 13;
-  const rot = b.maxX - b.minX > b.maxY - b.minY ? 0 : 90;
-  if (big && p.try({ type: 'outdoor-sofa', size: [2.5, 1.9, 0.75], options: { corner: true, table: true } }, { x: c.x, y: c.y }, rot)) p.corner({ type: 'bbq', size: [1.2, 0.6, 1.1] }, () => r.next(), 0.2);
-  else p.try({ type: 'patio-set', size: [1.9, 1.9, 0.85], options: { seats: 4 } }, c, 45) ?? p.try({ type: 'patio-set', size: [1.4, 1.4, 0.85], options: { seats: 2 } }, c, 45);
+  const wide = b.maxX - b.minX > b.maxY - b.minY;
+  const long = wide ? b.maxX - b.minX : b.maxY - b.minY;
+  const across = wide ? b.maxY - b.minY : b.maxX - b.minX;
+  const spots = [0, 0.14, -0.14, 0.24, -0.24, 0.32, -0.32, 0.38, -0.38].flatMap((k) => [0, 0.12, -0.12].map((v): Vec2 => (wide ? { x: c.x + k * long, y: c.y + v * across } : { x: c.x + v * across, y: c.y + k * long })));
+  const set = (list: readonly [Piece, number][]): boolean => {
+    for (const [piece, turn] of list) for (const at of spots) if (p.try(piece, at, (wide ? 0 : 90) + turn, { loose: true })) return true;
+    return false;
+  };
+  const sofas = (w: number, d: number): [Piece, number] => [{ type: 'outdoor-sofa', size: [w, d, 0.75], options: { corner: w > 2.2, table: true } }, 0];
+  const patio = (w: number, seats: number, turn: number): [Piece, number] => [{ type: 'patio-set', size: [w, w, 0.85], options: { seats } }, turn];
+  const lounge = [sofas(2.5, 1.9), sofas(2.1, 1.6)];
+  const table = [patio(1.9, 4, 45), patio(1.9, 4, 0), patio(1.5, 2, 45), patio(1.3, 2, 0), patio(1.1, 2, 45)];
+  const big = p.area > 11 && r.chance(0.6);
+  set(big ? [...lounge, ...table] : table);
+  if (long > 6.5) set(big ? table : [...lounge, ...table]);
+  if (lux(p) && p.area > 20) p.corner({ type: 'bbq', size: [1.2, 0.6, 1.1] }, () => r.next(), 0.2);
   edges(p);
 }
 

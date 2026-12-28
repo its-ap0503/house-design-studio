@@ -6,7 +6,7 @@ import { type Chunk, PartSet, flat } from './parts';
 import { prism } from './stairs';
 
 const OUTSKIRTS: Record<Site['surroundings'], MaterialRef> = {
-  open: 'meadow', suburban: 'lawn-dry', urban: 'paver-grey', hills: 'meadow', desert: 'sand', coast: 'sand',
+  open: 'meadow', suburban: 'meadow', urban: 'paver-grey', hills: 'meadow', desert: 'sand', coast: 'sand',
 };
 
 /** Unit vector pointing from the plot to the road. */

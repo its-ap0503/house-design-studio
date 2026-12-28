@@ -139,6 +139,20 @@ export function itemFinishes(type: string, s: InteriorStyle, room: RoomType | nu
   return out;
 }
 
+const PALE = new Set(['scandi', 'compact', 'cottage', 'coastal', 'farmhouse', 'mediterranean', 'neoclassical']);
+
+/** Leaf and frame of doors between rooms. Bright styles have painted doors, the others wood like the furniture. */
+export function innerDoorFinish(style: string, s: InteriorStyle): Pick<Opening, 'frame' | 'panel'> {
+  const st = openingStyle(style);
+  if (st.type !== 'door') return {};
+  if (/glass-steel/.test(style)) return { frame: s.metal === 'gunmetal' ? 'gunmetal' : 'black-metal' };
+  const painted = PALE.has(s.id);
+  const colour = s.wall.main.startsWith('paint:') ? 'paint:#fbfaf6:satin' : 'paint:#f3eee4:satin';
+  if (/^(glass|french|sliding|bifold)/.test(style)) return { frame: painted ? colour : s.wood };
+  if (painted) return { frame: colour, panel: colour };
+  return { frame: s.wood, panel: s.wood };
+}
+
 /** Which job a piece does, so that a style can swap it for its own favourite. */
 const JOBS: [Role, RegExp][] = [
   ['sofa', /^(sofa|sofa-classic|sofa-wood|diwan)$/], ['corner', /^sofa-corner$/], ['armchair', /^(armchair|lounge-chair|accent-chair)$/], ['coffee', /^coffee-table$/], ['side', /^side-table$/], ['tv', /^tv-(unit|wall)$/],
@@ -326,6 +340,7 @@ export function applyInterior(p: Project, roomIds: readonly Id[], s: InteriorSty
           touched.add(o.id);
           const op = p.entities[o.id] as Opening;
           if (op.curtain && op.curtain !== 'none') op.curtainMaterial = op.curtain === 'sheer' ? 'sheer-white' : s.curtain;
+          if (lg.walls.get(f.wallId)!.wall.role !== 'exterior') Object.assign(op, innerDoorFinish(op.style, s));
         }
       }
     }

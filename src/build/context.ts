@@ -65,19 +65,20 @@ export function buildSurroundings(set: PartSet, site: Site, f: Frame): void {
     const urban = kind === 'urban';
     const depth = f.front - f.rear;
     const w0 = Math.max(9, Math.min(16, f.right - f.left));
-    const gap = urban ? 1.4 : 3.2;
+    const gap = urban ? 1.6 : 4.2;
     const row = (start: number, dir: number, away: number, d: number, face: number, n: number): void => {
       let x = start;
       for (let i = 0; i < n; i++) {
         const w = w0 * (0.75 + 0.5 * r());
         const cx = x + dir * (gap + w / 2);
-        const floors = urban ? 3 + Math.floor(r() * 3) : 1 + Math.floor(r() * 2.4);
+        // The houses next door stay low, so that they do not crowd the one that matters.
+        const floors = urban ? (i ? 3 + Math.floor(r() * 3) : 2 + Math.floor(r() * 2)) : i ? 1 + Math.floor(r() * 2.4) : 1 + Math.floor(r() * 1.5);
         neighbour(set, f, cx, away, w, d * (0.72 + 0.2 * r()), floors, face, r);
         x = cx + dir * (w / 2 + gap);
       }
     };
     const d = Math.max(9, Math.min(18, depth * 0.72));
-    const centre = f.front - (urban ? 2.2 : 4) - d / 2;
+    const centre = f.front - (urban ? 3 : 6.5) - d / 2;
     row(f.left, -1, centre, d, 1, 3);
     row(f.right, 1, centre, d, 1, 3);
     if (f.hasRoad) { const back = f.roadEnd + 1.8 + 4.5 + d / 2; row(f.left - 7, -1, back, d, -1, 2); row(f.right + 7, 1, back, d, -1, 2); }
@@ -149,9 +150,19 @@ function neighbour(set: PartSet, f: Frame, along: number, away: number, w: numbe
   });
   place(trim, () => {
     if (step) trim.box(0, h - 3.1, 0, w + 0.24, 0.16, d + 0.24);
-    if (!pitched) trim.box(w * step * 0.5, h, 0, w * (1 - step) + 0.24, 0.5, d + 0.24);
+    if (!pitched) {
+      const [cx, rw, rd, t] = [w * step * 0.5, w * (1 - step) + 0.24, d + 0.24, 0.2];
+      for (const k of [-1, 1]) {
+        trim.box(cx, h, k * (rd / 2 - t / 2), rw, 0.6, t);
+        trim.box(cx + k * (rw / 2 - t / 2), h, 0, t, 0.6, rd - 2 * t);
+      }
+    }
     for (let i = 1; i < floors; i++) trim.box(0, i * 3.1 + 0.36, d / 2 + 0.45, w * 0.5, 0.14, 0.9);
   });
+  if (!pitched) {
+    const deck = set.mesh('context', r() < 0.5 ? 'roof-terrace' : 'roof-membrane');
+    place(deck, () => deck.box(w * step * 0.5, h, 0, w * (1 - step), 0.06, d));
+  }
   place(glass, () => {
     const n = Math.max(2, Math.round(w / 3.4));
     for (let i = 0; i < floors; i++) for (let q = 0; q < n; q++) {

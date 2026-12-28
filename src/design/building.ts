@@ -1,11 +1,12 @@
 import { openingStyle } from '@/catalog/openings';
 import { roomSpec } from '@/catalog/rooms';
-import type { FacadeStyle, InteriorStyle } from '@/catalog/styles';
-import { type Region, intersect, offsetRegions, regionArea, simplifyRing, subtract, unionRings } from '@/geometry/polygon';
+import type { FacadeStyle, InteriorStyle, Volume } from '@/catalog/styles';
+import { innerDoorFinish } from './style';
+import { type Region, bounds, intersect, offsetRegions, regionArea, simplifyRing, subtract, unionRings } from '@/geometry/polygon';
 import { createProject, makeLevels } from '@/model/defaults';
 import { Draft } from '@/model/draft';
 import { Rng } from '@/model/rng';
-import type { Id, Opening, Project, Room, RoomType, Slab, Tier, Vec2, Wall, WallRole } from '@/model/types';
+import type { Id, MaterialRef, Opening, Project, Room, RoomType, Slab, Tier, Vec2, Wall, WallRole } from '@/model/types';
 import { type Cell, OUTSIDE, PUBLIC, type Plan, type Rect, type Space, areaOf } from './layout';
 import type { StairRoom } from './programme';
 
@@ -31,7 +32,9 @@ export interface HouseSpec {
   yard: { front: number; rear: number; left: number; right: number };
   /** 0 keeps the living rooms apart with walls, 1 leaves them open to each other. */
   open: number;
-  roof: { pitch: number; overhang: number; solar: number; chimney: boolean };
+  roof: { pitch: number; overhang: number; solar: number; chimney: boolean; /** Overrides the parapet of the facade style. */ parapet?: number };
+  /** Which part of the outside is clad in the second material. */
+  volume?: Volume;
 }
 
 /** One room, or one place in the open, on one floor. */
@@ -224,6 +227,7 @@ export function buildHouse(spec: HouseSpec): Shell {
     }
     return pair('stair') || pair('garage') ? 'interior' : 'partition';
   };
+  const clad = cladding(shell, byFloor);
   floors.forEach((cells, li) => {
     const patch = new Patches(cells);
     const { xs, ys } = patch;
@@ -239,7 +243,7 @@ export function buildHouse(spec: HouseSpec): Shell {
     if (stairs && spec.stair) stairStart.set(stairs, stairSide(stairs, byFloor[li]!, spec.stair));
 
     const run = (along: 'h' | 'v', at0: number, stops: readonly number[], sides: (k: number) => [Cell | null, Cell | null]): void => {
-      type Bit = { from: number; to: number; role: WallRole; l: Cell | null; r: Cell | null };
+      type Bit = { from: number; to: number; role: WallRole; l: Cell | null; r: Cell | null; skin: MaterialRef | undefined };
       const bits: Bit[] = [];
       for (let k = 0; k + 1 < stops.length; k++) {
         const [l, q] = sides(k);
@@ -257,15 +261,16 @@ export function buildHouse(spec: HouseSpec): Shell {
         }
         if (!role) continue;
         const last = bits[bits.length - 1];
+        const skin = role === 'exterior' ? (isOut(who(l)) ? clad.get(who(q)!) : isOut(who(q)) ? clad.get(who(l)!) : undefined) : undefined;
         if (last && last.to === stops[k] && last.role === role && last.l === l && last.r === q) last.to = stops[k + 1]!;
-        else bits.push({ from: stops[k]!, to: stops[k + 1]!, role, l, r: q });
+        else bits.push({ from: stops[k]!, to: stops[k + 1]!, role, l, r: q, skin });
       }
       for (let i = 0; i < bits.length;) {
         let j = i;
-        while (j + 1 < bits.length && bits[j + 1]!.from === bits[j]!.to && bits[j + 1]!.role === bits[i]!.role) j++;
-        const from = bits[i]!.from;
+        while (j + 1 < bits.length && bits[j + 1]!.from === bits[j]!.to && bits[j + 1]!.role === bits[i]!.role && bits[j + 1]!.skin === bits[i]!.skin) j++;
+        const { from, skin } = bits[i]!;
         const point = (v: number): Vec2 => (along === 'h' ? { x: v, y: at0 } : { x: at0, y: v });
-        const w = d.wall(levelId(li), point(from), point(bits[j]!.to), bits[i]!.role);
+        const w = d.wall(levelId(li), point(from), point(bits[j]!.to), bits[i]!.role, skin ? (isOut(who(bits[i]!.l)) ? { finishLeft: skin } : { finishRight: skin }) : {});
         for (const b of bits.slice(i, j + 1)) shell.edges.push({ wall: w, s0: b.from - from, s1: b.to - from, left: who(b.l), right: who(b.r), leftCell: b.l, rightCell: b.r });
         i = j + 1;
       }
@@ -283,6 +288,34 @@ export function buildHouse(spec: HouseSpec): Shell {
   slabs(shell);
   roofs(shell);
   return shell;
+}
+
+/** Rooms whose outside walls are clad in the second material, so that the house reads as more than one box. */
+function cladding(h: Shell, byFloor: readonly Place[][]): Map<Place, MaterialRef> {
+  const out = new Map<Place, MaterialRef>();
+  const { spec, r } = h;
+  const { volume = 'none', facade } = spec;
+  const top = byFloor.length - 1;
+  const rooms = (li: number): Place[] => byFloor[li]!.filter((p) => !OUTSIDE.has(p.type) && p.type !== 'courtyard');
+  const stone = /ledge|stone|brick|laterite|travertine|slate/;
+  if (volume === 'none') return out;
+  if (volume === 'base' && top > 0) for (const p of rooms(0)) out.set(p, stone.test(facade.facade.plinth) && !stone.test(facade.facade.accent) && !/clad|fluted/.test(facade.facade.accent) ? 'facade:plinth' : 'facade:accent');
+  else if (volume === 'upper' && top > 0) for (const p of rooms(top)) out.set(p, 'facade:accent');
+  else {
+    // The room at the front that stands out the most, best on a corner and with the largest front.
+    const li = top > 0 && r.chance(0.8) ? r.int(1, top) : 0;
+    const all = rooms(li);
+    const front = Math.min(...all.map((p) => p.box.y0));
+    const [x0, x1] = [Math.min(...all.map((p) => p.box.x0)), Math.max(...all.map((p) => p.box.x1))];
+    const score = (p: Place): number => {
+      const face = Math.max(0, ...p.cells.filter((c) => c.rect.y0 < front + 2.2 && !all.some((q) => q !== p && q.cells.some((d) => Math.abs(d.rect.y1 - c.rect.y0) < 1e-3 && d.rect.x1 > c.rect.x0 + 0.3 && d.rect.x0 < c.rect.x1 - 0.3))).map((c) => c.rect.x1 - c.rect.x0));
+      if (face < 2.2 || face > (x1 - x0) * 0.75) return 0;
+      return face + (p.box.x0 < x0 + 0.1 || p.box.x1 > x1 - 0.1 ? 3 : 0) + (p.box.y0 < front + 0.1 ? 1 : 0) + r.next();
+    };
+    const best = all.map((p) => ({ p, k: score(p) })).sort((a, b) => b.k - a.k)[0];
+    if (best && best.k > 0) out.set(best.p, 'facade:accent');
+  }
+  return out;
 }
 
 /** The side of the staircase that faces the hall, where the first step is. */
@@ -425,6 +458,7 @@ function hang(h: Shell, e: Edge, room: Place, kind: DoorKind, toward: Vec2 | nul
   const extra: Partial<Opening> = {};
   if (e.left === room) extra.flipSide = true;
   if (!best.low) extra.flipHand = true;
+  if (!isOut(e.left) && !isOut(e.right)) Object.assign(extra, innerDoorFinish(style, h.spec.interior));
   return put(h, e, best.t, style, width, style === 'opening' ? h.head : height, 0, extra);
 }
 
@@ -835,6 +869,7 @@ function roofs(h: Shell): void {
   const top = spec.floors.length - 1;
   const style = facade.roof.styles;
   const flat = style[0] === 'flat';
+  const parapet = spec.roof.parapet ?? facade.roof.parapet;
   let rings = h.outline[top]!;
   if (!flat && top === 0) {
     // One roof reaches over the porch and the verandah.
@@ -847,11 +882,18 @@ function roofs(h: Shell): void {
     const area = regionArea(g);
     if (flat) {
       d.roof(project.levels[top]!.id, ring, 'flat', facade.roof.material, {
-        pitch: 0, overhang: facade.roof.parapet >= 0.5 ? Math.min(0.06, spec.roof.overhang) : spec.roof.overhang, thickness: 0.15, parapet: facade.roof.parapet, parapetMaterial: facade.roof.parapetMaterial, soffit: facade.roof.soffit, fascia: facade.roof.fascia, solar: area > 40 ? spec.roof.solar || undefined : undefined,
+        pitch: 0, overhang: parapet >= 0.4 ? Math.min(0.06, spec.roof.overhang) : spec.roof.overhang, thickness: parapet < 0.2 ? 0.2 : 0.15, parapet, parapetMaterial: spec.volume === 'upper' && spec.floors.length > 1 ? facade.facade.accent : facade.roof.parapetMaterial, soffit: facade.roof.soffit, fascia: spec.volume === 'upper' && spec.floors.length > 1 ? facade.facade.accent : facade.roof.fascia, solar: area > 40 ? spec.roof.solar || undefined : undefined,
       });
     } else {
-      d.roof(project.levels[top]!.id, ring, ring.length > 4 && !['gable', 'hip'].includes(kind) ? (style.includes('gable') ? 'gable' : 'hip') : kind, facade.roof.material, {
-        pitch: spec.roof.pitch, overhang: spec.roof.overhang, thickness: 0.14, soffit: facade.roof.soffit, fascia: facade.roof.fascia, gutter: true, chimney: spec.roof.chimney || undefined, solar: area > 50 ? spec.roof.solar || undefined : undefined,
+      const shape = ring.length > 4 ? (style.includes('hip') ? 'hip' : 'gable') : kind;
+      // Wide houses get a flatter roof, so that it never grows taller than the house below it.
+      const q = bounds(ring);
+      const [wide, deep] = [q.maxX - q.minX, q.maxY - q.minY];
+      const span = Math.min(wide, deep);
+      const rise = shape === 'shed' ? 1.9 : shape === 'butterfly' ? 1.7 : { modest: 2.6, medium: 3.4, luxury: 4.2 }[spec.tier];
+      const steep = (Math.atan(rise / (shape === 'shed' ? deep : span / 2)) * 180) / Math.PI;
+      d.roof(project.levels[top]!.id, ring, shape, facade.roof.material, {
+        pitch: Math.round(Math.min(spec.roof.pitch, steep) * 10) / 10, ...(shape === 'shed' ? { direction: deep <= wide || r.chance(0.5) ? -90 : r.pick([0, 180]) } : {}), overhang: spec.roof.overhang, thickness: 0.14, soffit: facade.roof.soffit, fascia: facade.roof.fascia, gutter: true, chimney: spec.roof.chimney || undefined, solar: area > 50 ? spec.roof.solar || undefined : undefined,
       });
     }
   }

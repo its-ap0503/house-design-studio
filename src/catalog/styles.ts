@@ -334,10 +334,19 @@ export interface FacadeStyle {
   outside: { paving: R; drive: R; deck: R; boundary: R; gate: 'slats' | 'bars' | 'panel' | 'classic'; fence: RailingStyle };
   features: readonly FacadeFeature[];
   garden: 'simple' | 'lush' | 'formal' | 'dry' | 'tropical';
+  /** Ways to clad a part of the house differently, so that it reads as more than one box. */
+  volumes?: readonly Volume[];
+  /** Looks right with a thin roof that reaches far out instead of a parapet. */
+  thin?: boolean;
+  /** The same style in other colours. */
+  schemes?: readonly Partial<Facade>[];
 }
 
+/** `box`: one room at the front. `upper`: the top floor. `base`: the ground floor. */
+export type Volume = 'none' | 'box' | 'upper' | 'base';
+
 const facade = (wall: R, accent: R, plinth: R, trim: R, frame: R, door: R, glass: R = 'glass'): Facade => ({ wall, accent, plinth, trim, frame, door, glass });
-const FLAT = (parapet: number, parapetMaterial?: R): FacadeStyle['roof'] => ({ styles: ['flat'], pitch: [0, 0], material: 'roof-terrace', soffit: p('f4f2ec'), fascia: p('f4f2ec'), overhang: [0, 0.45], parapet, parapetMaterial });
+const FLAT = (parapet: number, parapetMaterial?: R, material: R = 'roof-terrace'): FacadeStyle['roof'] => ({ styles: ['flat'], pitch: [0, 0], material, soffit: p('f4f2ec'), fascia: p('f4f2ec'), overhang: [0, 0.45], parapet, parapetMaterial });
 const PITCHED = (styles: readonly RoofStyle[], pitch: readonly [number, number], material: R, soffit: R, fascia: R, overhang: readonly [number, number] = [0.5, 0.8]): FacadeStyle['roof'] => ({ styles, pitch, material, soffit, fascia, overhang, parapet: 0 });
 
 export const FACADE_STYLES: readonly FacadeStyle[] = [
@@ -346,182 +355,397 @@ export const FACADE_STYLES: readonly FacadeStyle[] = [
     facade: facade(p('f1e6cf', 'eggshell'), p('b5623c', 'eggshell'), 'stone-basalt', p('fbf7ec', 'satin'), p('6b4a34', 'satin'), 'sheesham'), roof: FLAT(0.9),
     windows: { usual: 'casement-3', big: 'casement-3', small: 'awning', garden: 'french', door: 'main' }, railing: { style: 'metal', material: 'black-metal' }, column: { shape: 'rect', material: p('f1e6cf', 'eggshell') },
     outside: { paving: 'paver-red', drive: 'paver-grey', deck: 'kota', boundary: p('f1e6cf', 'eggshell'), gate: 'bars', fence: 'solid' }, features: ['band', 'canopy'], garden: 'simple',
+    volumes: ['none', 'box', 'base'],
+    schemes: [
+      { wall: p('f3e3b5', 'eggshell'), accent: p('7a8b4f', 'eggshell'), frame: p('5b4a33', 'satin') },
+      { wall: p('efe1d2', 'eggshell'), accent: p('8a4f3d', 'eggshell'), plinth: 'brick-dark' },
+      { wall: p('f8f1e4', 'eggshell'), accent: p('3d7a78', 'eggshell'), frame: p('fbf7ec', 'satin'), door: 'teak' },
+      { wall: p('f4d6b8', 'eggshell'), accent: p('7b3f35', 'eggshell') },
+    ],
   },
   {
     id: 'white-blue', name: 'White and Blue', about: 'Bright white with blue frames, cool in the sun', tiers: LOW,
     facade: facade(p('fafaf6', 'eggshell'), p('3f6f94', 'eggshell'), p('8f9aa0', 'eggshell'), p('ffffff', 'satin'), p('2f5f86', 'satin'), p('2f5f86', 'satin')), roof: FLAT(0.75),
     windows: { usual: 'casement', big: 'casement-3', small: 'louvre-window', garden: 'french', door: 'main' }, railing: { style: 'metal', material: 'white-metal' }, column: { shape: 'rect', material: p('fafaf6', 'eggshell') },
     outside: { paving: 'paver-grey', drive: 'paver-grey', deck: 'tile-ivory', boundary: p('fafaf6', 'eggshell'), gate: 'bars', fence: 'solid' }, features: ['band', 'shutters'], garden: 'simple',
+    volumes: ['none', 'none', 'box'],
+    schemes: [
+      { accent: p('3d7257', 'eggshell'), frame: p('2f6048', 'satin'), door: p('2f6048', 'satin') },
+      { accent: p('d9a441', 'eggshell'), frame: p('4a4a48', 'satin'), door: 'teak' },
+      { wall: p('eaf2f5', 'eggshell'), accent: p('2b4a66', 'eggshell'), frame: p('ffffff', 'satin'), door: p('2b4a66', 'satin') },
+      { accent: p('a8503f', 'eggshell'), frame: p('8c4032', 'satin'), door: p('8c4032', 'satin') },
+    ],
   },
   {
     id: 'red-tile', name: 'Red Tile Bungalow', about: 'Hipped clay-tile roof over a shady verandah', tiers: ALL,
     facade: facade(p('f7f0e0', 'eggshell'), 'brick-red', 'stone-rubble', p('fffaf0', 'satin'), 'teak', 'teak'), roof: PITCHED(['hip', 'gable'], [24, 32], 'tile-clay', 'teak', 'teak', [0.6, 0.9]),
     windows: { usual: 'casement-3', big: 'casement-3', small: 'awning', garden: 'french', door: 'main-double' }, railing: { style: 'wood', material: 'teak' }, column: { shape: 'round', material: 'teak' },
     outside: { paving: 'paver-red', drive: 'gravel-golden', deck: 'tile-terracotta', boundary: 'laterite', gate: 'classic', fence: 'solid' }, features: ['columns', 'shutters'], garden: 'lush',
+    volumes: ['none', 'none', 'base'],
+    schemes: [
+      { wall: p('f3e3c3', 'eggshell'), accent: 'laterite' },
+      { wall: p('ead9c4', 'eggshell'), accent: 'brick-dark', frame: 'mahogany', door: 'mahogany' },
+      { wall: p('dfe6d4', 'eggshell'), accent: 'stone-rubble' },
+      { wall: p('fbfaf5', 'eggshell'), accent: 'brick-red', frame: p('2f5648', 'satin'), door: p('2f5648', 'satin') },
+    ],
   },
   {
     id: 'honest-brick', name: 'Honest Brick', about: 'Exposed brick, concrete lintels, slim steel', tiers: ALL,
     facade: facade('brick-red', 'concrete', 'concrete-dark', 'concrete', 'black-metal', 'oak'), roof: FLAT(0.9, 'brick-red'),
     windows: { usual: 'steel-grid', big: 'steel-grid', small: 'clerestory', garden: 'glass-steel', door: 'main-sidelight' }, railing: { style: 'metal', material: 'black-metal' }, column: { shape: 'rect', material: 'concrete' },
     outside: { paving: 'paver-red', drive: 'concrete', deck: 'kota', boundary: 'brick-red', gate: 'slats', fence: 'solid' }, features: ['jali', 'canopy', 'planters'], garden: 'lush',
+    volumes: ['box', 'upper', 'none'], thin: true,
+    schemes: [
+      { wall: 'brick-buff', door: 'teak' },
+      { wall: 'brick-white', accent: 'concrete-dark', door: 'teak' },
+      { wall: 'brick-dark', accent: 'cladding-cedar' },
+      { wall: 'brick-red', accent: p('f2ede2', 'eggshell'), trim: p('f2ede2', 'satin') },
+    ],
   },
   {
     id: 'laterite', name: 'Laterite Coast', about: 'Rust-red stone, dark tiles and deep eaves', tiers: ALL,
     facade: facade('laterite', p('f6efe0', 'eggshell'), 'stone-basalt', p('f6efe0', 'satin'), 'teak', 'teak'), roof: PITCHED(['hip', 'gable'], [26, 36], 'tile-clay-dark', 'teak', 'mahogany', [0.7, 1]),
     windows: { usual: 'casement-3', big: 'casement-3', small: 'louvre-window', garden: 'french', door: 'main-double' }, railing: { style: 'wood', material: 'teak' }, column: { shape: 'round', material: 'mahogany' },
     outside: { paving: 'cobble', drive: 'laterite', deck: 'tile-terracotta', boundary: 'laterite', gate: 'classic', fence: 'solid' }, features: ['columns', 'jali'], garden: 'tropical',
+    volumes: ['none', 'upper'],
+    schemes: [
+      { accent: p('ecd6b0', 'eggshell'), trim: p('ecd6b0', 'satin') },
+      { wall: 'stone-rubble', accent: p('f6efe0', 'eggshell') },
+      { wall: p('f6efe0', 'eggshell'), accent: 'laterite' },
+    ],
   },
   {
     id: 'village', name: 'Village Home', about: 'Mud-coloured plaster, low walls, a tulsi court', tiers: ['modest'],
     facade: facade(p('dcb58a'), p('8f4d2f'), 'stone-rubble', p('f7ecd8'), p('5e4632', 'satin'), 'mango-wood'), roof: PITCHED(['gable', 'shed'], [18, 26], 'tile-clay', 'bamboo', 'mango-wood', [0.5, 0.7]),
     windows: { usual: 'casement', big: 'casement-3', small: 'awning', garden: 'double', door: 'double' }, railing: { style: 'wood', material: 'mango-wood' }, column: { shape: 'round', material: 'mango-wood' },
     outside: { paving: 'soil', drive: 'gravel', deck: 'kota', boundary: p('dcb58a'), gate: 'bars', fence: 'solid' }, features: ['band', 'columns'], garden: 'simple',
+    volumes: ['none'],
+    schemes: [
+      { wall: p('c98f63'), accent: p('f7ecd8'), trim: p('f7ecd8') },
+      { wall: p('efe2cc'), accent: p('4f6d8a') },
+      { wall: p('b4b48c'), accent: p('6b4a34') },
+      { wall: p('f4efe4'), accent: p('a8472f') },
+    ],
   },
   {
     id: 'pastel-row', name: 'Pastel Townhouse', about: 'Soft coral and mint with white mouldings', tiers: LOW,
     facade: facade(p('f0b9a0', 'eggshell'), p('9cc3b2', 'eggshell'), p('7d6a60', 'eggshell'), p('fffaf2', 'satin'), p('fffaf2', 'satin'), p('3c6e63', 'satin')), roof: FLAT(0.9),
     windows: { usual: 'georgian', big: 'casement-3', small: 'awning', garden: 'french', door: 'main' }, railing: { style: 'metal', material: 'white-metal' }, column: { shape: 'round', material: p('fffaf2', 'satin') },
     outside: { paving: 'checker-warm', drive: 'paver-sand', deck: 'tile-ivory', boundary: p('f0b9a0', 'eggshell'), gate: 'classic', fence: 'metal' }, features: ['cornice', 'shutters', 'band'], garden: 'simple',
+    volumes: ['none'],
+    schemes: [
+      { wall: p('a9cbb9', 'eggshell'), accent: p('f0b9a0', 'eggshell'), door: p('b5503c', 'satin') },
+      { wall: p('f2d98a', 'eggshell'), accent: p('7aa4a8', 'eggshell'), door: p('2f5f86', 'satin') },
+      { wall: p('b7c3dc', 'eggshell'), accent: p('f4e3c4', 'eggshell'), door: p('7d3b47', 'satin') },
+      { wall: p('e7b7bf', 'eggshell'), accent: p('f7efe2', 'eggshell'), door: p('3c4e63', 'satin') },
+    ],
   },
   {
     id: 'grey-minimal', name: 'Grey Minimal', about: 'Cool greys, a timber-look panel, wide glass', tiers: ALL,
-    facade: facade(p('e6e6e2', 'eggshell'), p('565c60', 'eggshell'), 'stone-basalt', p('f7f7f4', 'satin'), 'black-metal', 'walnut'), roof: FLAT(0.9),
+    facade: facade(p('e6e6e2', 'eggshell'), p('565c60', 'eggshell'), 'stone-basalt', p('f7f7f4', 'satin'), 'black-metal', 'walnut'), roof: FLAT(0.9, undefined, 'roof-membrane'),
     windows: { usual: 'sliding-window', big: 'picture', small: 'awning', garden: 'sliding', door: 'main' }, railing: { style: 'glass', material: 'steel' }, column: { shape: 'rect', material: p('565c60', 'eggshell') },
     outside: { paving: 'paver-grey', drive: 'paver-grey', deck: 'deck-grey', boundary: p('e6e6e2', 'eggshell'), gate: 'slats', fence: 'solid' }, features: ['frame', 'slats'], garden: 'simple',
+    volumes: ['box', 'upper', 'base', 'none'], thin: true,
+    schemes: [
+      { wall: p('d3d5d2', 'eggshell'), accent: 'cladding-cedar', door: 'oak' },
+      { wall: p('f2f2ee', 'eggshell'), accent: p('2f4550', 'eggshell'), door: 'oak' },
+      { wall: p('979c9b', 'eggshell'), accent: p('f2f2ee', 'eggshell'), door: 'oak' },
+      { wall: p('ece6db', 'eggshell'), accent: p('7b4b36', 'eggshell'), door: 'teak' },
+    ],
   },
   {
     id: 'timber-white', name: 'White and Timber', about: 'Crisp white volumes warmed by cedar', tiers: HIGH,
-    facade: facade(p('f8f7f3', 'eggshell'), 'cladding-cedar', 'concrete-dark', p('ffffff', 'satin'), 'black-metal', 'oak'), roof: FLAT(0.6),
+    facade: facade(p('f8f7f3', 'eggshell'), 'cladding-cedar', 'concrete-dark', p('ffffff', 'satin'), 'black-metal', 'oak'), roof: FLAT(0.6, undefined, 'roof-membrane'),
     windows: { usual: 'picture', big: 'full-height', small: 'clerestory', garden: 'sliding', door: 'pivot' }, railing: { style: 'glass', material: 'steel' }, column: { shape: 'rect', material: 'cladding-cedar' },
     outside: { paving: 'paver-grey', drive: 'concrete', deck: 'deck-teak', boundary: p('f8f7f3', 'eggshell'), gate: 'slats', fence: 'solid' }, features: ['frame', 'slats', 'lightlines'], garden: 'lush',
+    volumes: ['box', 'box', 'upper', 'base'], thin: true,
+    schemes: [
+      { accent: 'cladding-black' },
+      { accent: 'cladding-grey', door: 'walnut' },
+      { wall: p('ece9e2', 'eggshell'), accent: 'fluted-walnut', door: 'walnut' },
+      { wall: 'concrete', accent: 'cladding-cedar' },
+    ],
   },
   {
     id: 'stone-glass', name: 'Stone and Glass', about: 'Ledge stone walls against tall glazing', tiers: HIGH,
-    facade: facade(p('efebe2', 'eggshell'), 'ledge-grey', 'stone-basalt', p('faf8f2', 'satin'), 'gunmetal', 'walnut'), roof: FLAT(0.6),
+    facade: facade(p('efebe2', 'eggshell'), 'ledge-grey', 'stone-basalt', p('faf8f2', 'satin'), 'gunmetal', 'walnut'), roof: FLAT(0.6, undefined, 'gravel'),
     windows: { usual: 'picture', big: 'full-height', small: 'slit', garden: 'sliding-wide', door: 'pivot' }, railing: { style: 'glass', material: 'steel' }, column: { shape: 'rect', material: 'ledge-grey' },
     outside: { paving: 'granite-grey', drive: 'paver-grey', deck: 'deck-teak', boundary: 'ledge-grey', gate: 'slats', fence: 'solid' }, features: ['stone', 'canopy', 'lightlines'], garden: 'formal',
+    volumes: ['box', 'base', 'base'], thin: true,
+    schemes: [
+      { wall: p('f3ecdf', 'eggshell'), accent: 'ledge-sand', door: 'oak' },
+      { wall: p('f5f4f0', 'eggshell'), accent: 'ledge-black', frame: 'black-metal' },
+      { wall: p('e9e2d4', 'eggshell'), accent: 'stone-rubble', door: 'teak' },
+      { wall: 'travertine', accent: 'ledge-grey', frame: 'bronze' },
+    ],
   },
   {
     id: 'nordic-black', name: 'Nordic Black', about: 'Charred timber gable with crisp openings', tiers: HIGH,
     facade: facade('cladding-black', 'cladding-cedar', 'concrete-dark', 'black-metal', 'black-metal', 'oak'), roof: PITCHED(['gable'], [35, 45], 'seam-charcoal', 'cladding-cedar', 'black-metal', [0.05, 0.3]),
     windows: { usual: 'picture', big: 'full-height', small: 'awning', garden: 'sliding', door: 'glass-steel' }, railing: { style: 'cable', material: 'black-metal' }, column: { shape: 'rect', material: 'black-metal' },
     outside: { paving: 'gravel', drive: 'gravel', deck: 'deck-grey', boundary: 'cladding-black', gate: 'slats', fence: 'wood' }, features: ['slats'], garden: 'dry',
+    volumes: ['none', 'box', 'base'],
+    schemes: [
+      { wall: 'cladding-grey' },
+      { wall: 'cladding-black', accent: 'cladding-white', door: p('d9a441', 'satin') },
+      { wall: 'cladding-cedar', accent: 'cladding-black' },
+      { wall: 'cladding-white', accent: 'cladding-black', trim: 'black-metal' },
+    ],
   },
   {
     id: 'white-farmhouse', name: 'Modern Farmhouse', about: 'White boards, black windows, a metal porch roof', tiers: HIGH,
     facade: facade('cladding-white', p('3f4748', 'eggshell'), 'stone-rubble', p('fbfbf8', 'satin'), 'black-metal', 'oak-smoked'), roof: PITCHED(['gable'], [32, 40], 'shingle-charcoal', p('fbfbf8', 'satin'), p('fbfbf8', 'satin'), [0.3, 0.5]),
     windows: { usual: 'georgian', big: 'steel-grid', small: 'awning', garden: 'french', door: 'main-sidelight' }, railing: { style: 'wood', material: 'white-metal' }, column: { shape: 'rect', material: p('fbfbf8', 'satin') },
     outside: { paving: 'stone-crazy', drive: 'gravel', deck: 'deck-grey', boundary: p('fbfbf8', 'satin'), gate: 'panel', fence: 'wood' }, features: ['columns', 'shutters'], garden: 'lush',
+    volumes: ['none', 'none', 'box'],
+    schemes: [
+      { wall: 'cladding-grey', accent: p('2f3a3b', 'eggshell'), door: 'oak' },
+      { accent: p('7a8f85', 'eggshell'), door: p('7a8f85', 'satin') },
+      { wall: 'cladding-white', accent: 'brick-white', door: 'cherry' },
+      { wall: p('66756f', 'eggshell'), accent: 'cladding-white', door: 'oak' },
+    ],
   },
   {
     id: 'craftsman', name: 'Craftsman', about: 'Olive boards, tapered piers and wide gables', tiers: HIGH,
     facade: facade(p('7c8468', 'eggshell'), 'shingle-cedar', 'stone-rubble', p('f0e8d4', 'satin'), p('f0e8d4', 'satin'), 'cherry'), roof: PITCHED(['gable'], [22, 30], 'shingle-brown', p('f0e8d4', 'satin'), p('f0e8d4', 'satin'), [0.6, 0.9]),
     windows: { usual: 'georgian', big: 'casement-3', small: 'awning', garden: 'french', door: 'main-sidelight' }, railing: { style: 'wood', material: p('f0e8d4', 'satin') }, column: { shape: 'rect', material: p('f0e8d4', 'satin') },
     outside: { paving: 'stone-crazy', drive: 'concrete', deck: 'deck-teak', boundary: 'stone-rubble', gate: 'panel', fence: 'wood' }, features: ['columns', 'brickpiers'], garden: 'lush',
+    volumes: ['none', 'base', 'none'],
+    schemes: [
+      { wall: p('5f7078', 'eggshell') },
+      { wall: p('b59b73', 'eggshell'), door: 'mahogany' },
+      { wall: p('8d5a4a', 'eggshell'), door: 'oak' },
+      { wall: p('4d5a52', 'eggshell') },
+    ],
   },
   {
     id: 'mediterranean', name: 'Mediterranean Villa', about: 'Lime-washed walls, arches and barrel tiles', tiers: HIGH,
     facade: facade('stucco-white', 'stucco-sand', 'stone-rubble', p('f7ecd6', 'satin'), 'oak', 'oak'), roof: PITCHED(['hip', 'gable'], [18, 24], 'tile-clay', 'oak', 'oak', [0.4, 0.6]),
     windows: { usual: 'arched', big: 'french', small: 'round', garden: 'french', door: 'main-double' }, railing: { style: 'metal', material: 'iron' }, column: { shape: 'round', material: 'sandstone' },
     outside: { paving: 'stone-crazy', drive: 'paver-sand', deck: 'tile-terracotta', boundary: 'stucco-white', gate: 'classic', fence: 'solid' }, features: ['arches', 'pergola', 'shutters'], garden: 'dry',
+    volumes: ['none', 'none', 'base'],
+    schemes: [
+      { wall: 'stucco-sand', accent: 'stucco-terracotta' },
+      { wall: p('f3dcc0', 'matt'), accent: 'stucco-white' },
+      { wall: p('e9c9a0', 'matt'), accent: 'stone-rubble', frame: p('4f6a72', 'satin'), door: p('4f6a72', 'satin') },
+      { wall: 'stucco-white', accent: 'stone-rubble', frame: p('52683f', 'satin'), door: 'oak' },
+    ],
   },
   {
     id: 'santorini', name: 'Island White', about: 'Rounded white forms, deep shade and blue doors', tiers: HIGH,
     facade: facade('stucco-white', p('1f5f99', 'satin'), 'stucco-white', p('ffffff', 'satin'), p('1f5f99', 'satin'), p('1f5f99', 'satin')), roof: { styles: ['flat', 'barrel'], pitch: [0, 0], material: 'stucco-white', soffit: 'stucco-white', fascia: 'stucco-white', overhang: [0, 0.1], parapet: 0.7, parapetMaterial: 'stucco-white' },
     windows: { usual: 'arched', big: 'french', small: 'round', garden: 'french', door: 'main' }, railing: { style: 'solid', material: 'stucco-white' }, column: { shape: 'round', material: 'stucco-white' },
     outside: { paving: 'stone-crazy', drive: 'pebble-white', deck: 'pebble-white', boundary: 'stucco-white', gate: 'panel', fence: 'solid' }, features: ['arches', 'pergola', 'planters'], garden: 'dry',
+    volumes: ['none'],
+    schemes: [
+      { accent: p('3f7f73', 'satin'), frame: p('3f7f73', 'satin'), door: p('3f7f73', 'satin') },
+      { accent: 'teak', frame: 'teak', door: 'teak' },
+      { wall: 'stucco-sand', accent: 'driftwood', frame: 'driftwood', door: 'driftwood' },
+    ],
   },
   {
     id: 'haveli', name: 'Jaipur Haveli', about: 'Pink sandstone, jali screens and cornices', tiers: HIGH,
     facade: facade(p('d98e73', 'matt'), 'sandstone-red', 'sandstone-red', p('f6e4cd', 'matt'), 'sheesham', 'sheesham'), roof: FLAT(1.05, 'sandstone-red'),
     windows: { usual: 'arched', big: 'arched', small: 'awning', garden: 'french', door: 'main-double' }, railing: { style: 'baluster', material: 'sandstone' }, column: { shape: 'round', material: 'sandstone' },
     outside: { paving: 'sandstone', drive: 'paver-red', deck: 'sandstone', boundary: 'sandstone-red', gate: 'classic', fence: 'solid' }, features: ['jali', 'arches', 'cornice', 'columns'], garden: 'formal',
+    volumes: ['none'],
+    schemes: [
+      { wall: p('e3b86c', 'matt'), accent: 'sandstone' },
+      { wall: p('f0dfc4', 'matt') },
+      { wall: p('c9785a', 'matt'), trim: p('fbeedb', 'matt') },
+      { wall: 'sandstone', accent: 'sandstone-red' },
+    ],
   },
   {
     id: 'jaisalmer', name: 'Golden Sandstone', about: 'Honeyed Jaisalmer stone with carved screens', tiers: HIGH,
-    facade: facade('jaisalmer', 'sandstone', 'sandstone-red', 'sandstone', 'bronze', 'teak'), roof: FLAT(0.9, 'jaisalmer'),
+    facade: facade('jaisalmer', 'sandstone', 'sandstone-red', 'sandstone', 'bronze', 'teak'), roof: FLAT(0.9, 'jaisalmer', 'sandstone'),
     windows: { usual: 'casement-3', big: 'full-height', small: 'slit', garden: 'sliding', door: 'main-double' }, railing: { style: 'baluster', material: 'sandstone' }, column: { shape: 'rect', material: 'jaisalmer' },
     outside: { paving: 'jaisalmer', drive: 'paver-sand', deck: 'sandstone', boundary: 'jaisalmer', gate: 'panel', fence: 'solid' }, features: ['jali', 'cornice', 'fins'], garden: 'dry',
+    volumes: ['none', 'box'], thin: true,
+    schemes: [
+      { wall: 'sandstone', accent: 'jaisalmer' },
+      { accent: 'stucco-sand', trim: 'stucco-sand' },
+      { wall: 'stucco-sand', accent: 'jaisalmer', trim: 'jaisalmer' },
+    ],
   },
   {
     id: 'colonial', name: 'Colonial', about: 'Symmetry, shutters and a white-columned porch', tiers: HIGH,
     facade: facade(p('f3ead2', 'eggshell'), p('fdfaf2', 'satin'), 'stone-rubble', p('fdfaf2', 'satin'), p('fdfaf2', 'satin'), 'mahogany'), roof: PITCHED(['hip'], [28, 36], 'slate-roof', p('fdfaf2', 'satin'), p('fdfaf2', 'satin'), [0.4, 0.6]),
     windows: { usual: 'georgian', big: 'georgian', small: 'awning', garden: 'french', door: 'main-double' }, railing: { style: 'baluster', material: p('fdfaf2', 'satin') }, column: { shape: 'round', material: p('fdfaf2', 'satin') },
     outside: { paving: 'brick-red', drive: 'gravel-golden', deck: 'marble-botticino', boundary: 'brick-red', gate: 'classic', fence: 'metal' }, features: ['columns', 'shutters', 'cornice'], garden: 'formal',
+    volumes: ['none'],
+    schemes: [
+      { wall: p('e7c98f', 'eggshell') },
+      { wall: p('cfdcd2', 'eggshell'), door: p('2f4a3c', 'satin') },
+      { wall: p('dba896', 'eggshell') },
+      { wall: p('fbfaf5', 'eggshell'), door: p('2f4a3c', 'satin') },
+    ],
   },
   {
     id: 'georgian', name: 'Georgian Brick', about: 'Red brick, white sashes and a stone doorcase', tiers: TOP,
     facade: facade('brick-red', 'marble-botticino', 'sandstone', p('fbf8ef', 'satin'), p('fbf8ef', 'satin'), p('1f2f2a', 'gloss')), roof: PITCHED(['hip'], [32, 40], 'slate-roof', p('fbf8ef', 'satin'), p('fbf8ef', 'satin'), [0.3, 0.45]),
     windows: { usual: 'georgian', big: 'georgian', small: 'awning', garden: 'french', door: 'main-double' }, railing: { style: 'baluster', material: 'sandstone' }, column: { shape: 'round', material: p('fbf8ef', 'satin') },
     outside: { paving: 'sandstone', drive: 'gravel-golden', deck: 'sandstone', boundary: 'brick-red', gate: 'classic', fence: 'metal' }, features: ['cornice', 'columns'], garden: 'formal',
+    volumes: ['none', 'none', 'base'],
+    schemes: [
+      { wall: 'brick-buff', door: p('2a3f5c', 'gloss') },
+      { wall: 'stucco-white', accent: 'sandstone', door: p('1d1f22', 'gloss') },
+      { wall: 'brick-dark', door: p('7a2b2b', 'gloss') },
+    ],
   },
   {
     id: 'neoclassical', name: 'Classical Mansion', about: 'Limestone, tall columns and a balustraded roof', tiers: TOP,
-    facade: facade('marble-botticino', 'travertine', 'sandstone', 'marble-botticino', p('fdfaf2', 'satin'), 'mahogany'), roof: FLAT(0.95, 'marble-botticino'),
+    facade: facade('marble-botticino', 'travertine', 'sandstone', 'marble-botticino', p('fdfaf2', 'satin'), 'mahogany'), roof: FLAT(0.95, 'marble-botticino', 'roof-membrane'),
     windows: { usual: 'arched', big: 'french', small: 'awning', garden: 'french', door: 'main-double' }, railing: { style: 'baluster', material: 'marble-botticino' }, column: { shape: 'round', material: 'marble-botticino' },
     outside: { paving: 'marble-botticino', drive: 'gravel-golden', deck: 'travertine', boundary: 'marble-botticino', gate: 'classic', fence: 'metal' }, features: ['cornice', 'columns', 'arches', 'lightlines'], garden: 'formal',
+    volumes: ['none', 'none', 'base'],
+    schemes: [
+      { wall: 'travertine', accent: 'marble-botticino' },
+      { wall: p('f6f2e8', 'eggshell'), accent: 'sandstone', trim: p('ffffff', 'satin') },
+      { wall: 'sandstone', accent: 'travertine', trim: 'marble-botticino' },
+    ],
   },
   {
     id: 'concrete', name: 'Board-marked Concrete', about: 'Bold cantilevers in raw concrete and glass', tiers: HIGH,
-    facade: facade('board-concrete', 'cladding-cedar', 'concrete-dark', 'concrete', 'black-metal', 'walnut'), roof: FLAT(0.5, 'board-concrete'),
+    facade: facade('board-concrete', 'cladding-cedar', 'concrete-dark', 'concrete', 'black-metal', 'walnut'), roof: FLAT(0.5, 'board-concrete', 'gravel'),
     windows: { usual: 'picture', big: 'full-height', small: 'slit', garden: 'sliding-wide', door: 'pivot' }, railing: { style: 'glass', material: 'steel' }, column: { shape: 'rect', material: 'concrete' },
     outside: { paving: 'concrete', drive: 'concrete', deck: 'deck-teak', boundary: 'board-concrete', gate: 'slats', fence: 'solid' }, features: ['frame', 'slats', 'lightlines', 'planters'], garden: 'lush',
+    volumes: ['box', 'box', 'upper', 'none'], thin: true,
+    schemes: [
+      { wall: 'concrete', accent: 'corten', door: 'corten' },
+      { accent: 'ledge-black' },
+      { wall: 'microcement', door: 'oak' },
+      { wall: 'concrete', accent: 'fluted-walnut' },
+    ],
   },
   {
     id: 'corten', name: 'Corten and Glass', about: 'Weathered steel against pale render', tiers: TOP,
-    facade: facade(p('ece7dd', 'eggshell'), 'corten', 'concrete-dark', 'gunmetal', 'gunmetal', 'corten'), roof: FLAT(0.5),
+    facade: facade(p('ece7dd', 'eggshell'), 'corten', 'concrete-dark', 'gunmetal', 'gunmetal', 'corten'), roof: FLAT(0.5, undefined, 'gravel'),
     windows: { usual: 'picture', big: 'full-height', small: 'slit', garden: 'sliding-wide', door: 'pivot' }, railing: { style: 'cable', material: 'gunmetal' }, column: { shape: 'rect', material: 'corten' },
     outside: { paving: 'granite-grey', drive: 'gravel', deck: 'deck-teak', boundary: 'corten', gate: 'panel', fence: 'solid' }, features: ['frame', 'fins', 'lightlines'], garden: 'dry',
+    volumes: ['box', 'upper', 'none'], thin: true,
+    schemes: [
+      { wall: 'concrete' },
+      { wall: p('fbfaf6', 'eggshell') },
+      { wall: 'board-concrete' },
+    ],
   },
   {
     id: 'travertine', name: 'Travertine Modern', about: 'Long travertine planes, bronze and still water', tiers: TOP,
-    facade: facade('travertine', 'fluted-walnut', 'travertine-silver', 'bronze', 'bronze', 'walnut', 'glass-bronze'), roof: FLAT(0.45, 'travertine'),
+    facade: facade('travertine', 'fluted-walnut', 'travertine-silver', 'bronze', 'bronze', 'walnut', 'glass-bronze'), roof: FLAT(0.45, 'travertine', 'gravel'),
     windows: { usual: 'picture', big: 'full-height', small: 'slit', garden: 'sliding-wide', door: 'pivot' }, railing: { style: 'glass', material: 'bronze' }, column: { shape: 'rect', material: 'travertine' },
     outside: { paving: 'travertine', drive: 'paver-sand', deck: 'travertine', boundary: 'travertine', gate: 'slats', fence: 'solid' }, features: ['frame', 'canopy', 'slats', 'lightlines'], garden: 'formal',
+    volumes: ['box', 'base', 'none'], thin: true,
+    schemes: [
+      { wall: 'travertine-silver', accent: 'fluted-charcoal', frame: 'gunmetal', trim: 'gunmetal', glass: 'glass-grey' },
+      { wall: 'marble-botticino', accent: 'fluted-oak', door: 'oak' },
+      { accent: 'ledge-sand', glass: 'glass' },
+    ],
   },
   {
     id: 'tropical-resort', name: 'Tropical Resort', about: 'Deep roofs, dark stone and timber screens', tiers: TOP,
     facade: facade(p('f3ede0', 'eggshell'), 'cladding-cedar', 'stone-basalt', 'teak', 'teak', 'teak'), roof: PITCHED(['hip', 'pyramid'], [28, 36], 'shingle-cedar', 'teak', 'teak', [0.9, 1.3]),
     windows: { usual: 'casement-3', big: 'full-height', small: 'louvre-window', garden: 'bifold', door: 'main-double' }, railing: { style: 'wood', material: 'teak' }, column: { shape: 'round', material: 'teak' },
     outside: { paving: 'stone-basalt', drive: 'cobble', deck: 'deck-teak', boundary: 'stone-basalt', gate: 'slats', fence: 'solid' }, features: ['slats', 'columns', 'stone', 'pergola'], garden: 'tropical',
+    volumes: ['box', 'base', 'none'],
+    schemes: [
+      { wall: 'stone-basalt', plinth: 'stone-rubble' },
+      { wall: p('e8dcc4', 'eggshell'), accent: 'fluted-oak' },
+      { wall: 'laterite', accent: 'cladding-cedar' },
+    ],
   },
   {
     id: 'prairie', name: 'Prairie', about: 'Long low roofs, brick bands and ribbon windows', tiers: TOP,
     facade: facade('brick-buff', p('8a5a3c', 'eggshell'), 'stone-rubble', p('5b4232', 'satin'), 'walnut', 'walnut'), roof: PITCHED(['hip'], [14, 20], 'shingle-brown', 'cladding-cedar', 'walnut', [1, 1.5]),
     windows: { usual: 'casement-3', big: 'picture', small: 'clerestory', garden: 'sliding', door: 'main-sidelight' }, railing: { style: 'solid', material: 'brick-buff' }, column: { shape: 'rect', material: 'brick-buff' },
     outside: { paving: 'paver-sand', drive: 'concrete', deck: 'paver-sand', boundary: 'brick-buff', gate: 'panel', fence: 'solid' }, features: ['brickpiers', 'planters', 'band'], garden: 'lush',
+    volumes: ['none', 'upper', 'none'],
+    schemes: [
+      { wall: 'brick-red', accent: p('f0e3c8', 'eggshell') },
+      { wall: 'ledge-sand', accent: p('5b4232', 'eggshell') },
+      { wall: 'brick-dark', accent: p('c9a66b', 'eggshell') },
+    ],
   },
   {
     id: 'zinc', name: 'Zinc and Larch', about: 'Folded zinc roofs over pale timber', tiers: TOP,
     facade: facade('cladding-cedar', 'seam-zinc', 'concrete', 'gunmetal', 'gunmetal', 'oak'), roof: PITCHED(['shed', 'gable', 'butterfly'], [12, 28], 'seam-zinc', 'cladding-cedar', 'gunmetal', [0.2, 0.7]),
     windows: { usual: 'picture', big: 'full-height', small: 'clerestory', garden: 'sliding-wide', door: 'pivot' }, railing: { style: 'cable', material: 'gunmetal' }, column: { shape: 'rect', material: 'gunmetal' },
     outside: { paving: 'gravel', drive: 'concrete', deck: 'deck-grey', boundary: 'cladding-cedar', gate: 'slats', fence: 'wood' }, features: ['slats', 'fins'], garden: 'lush',
+    volumes: ['upper', 'upper', 'box'],
+    schemes: [
+      { wall: 'cladding-grey' },
+      { wall: 'cladding-black', accent: 'seam-copper' },
+      { wall: 'cladding-white', accent: 'seam-charcoal' },
+    ],
   },
   {
     id: 'desert-modern', name: 'Desert Modern', about: 'Clay-coloured walls and long shaded edges', tiers: HIGH,
-    facade: facade('stucco-sand', 'stucco-terracotta', 'ledge-sand', 'sandstone', 'bronze', 'mango-wood'), roof: FLAT(0.6, 'stucco-sand'),
+    facade: facade('stucco-sand', 'stucco-terracotta', 'ledge-sand', 'sandstone', 'bronze', 'mango-wood'), roof: FLAT(0.6, 'stucco-sand', 'roof-membrane'),
     windows: { usual: 'picture', big: 'full-height', small: 'slit', garden: 'sliding', door: 'pivot' }, railing: { style: 'metal', material: 'bronze' }, column: { shape: 'rect', material: 'stucco-sand' },
     outside: { paving: 'sandstone', drive: 'gravel-golden', deck: 'sandstone', boundary: 'stucco-terracotta', gate: 'panel', fence: 'solid' }, features: ['pergola', 'stone', 'fins'], garden: 'dry',
+    volumes: ['box', 'base', 'none'], thin: true,
+    schemes: [
+      { wall: 'stucco-terracotta', accent: 'stucco-sand', door: 'teak' },
+      { wall: 'stucco-white', accent: 'stucco-terracotta', door: 'oak' },
+      { wall: 'limewash-clay', accent: 'corten', door: 'corten' },
+    ],
   },
   {
     id: 'green-terraces', name: 'Hanging Gardens', about: 'Stepped terraces wrapped in planting', tiers: TOP,
-    facade: facade(p('f5f3ec', 'eggshell'), 'cladding-cedar', 'stone-basalt', 'concrete', 'gunmetal', 'teak'), roof: FLAT(0.6),
+    facade: facade(p('f5f3ec', 'eggshell'), 'cladding-cedar', 'stone-basalt', 'concrete', 'gunmetal', 'teak'), roof: FLAT(0.6, undefined, 'green-roof'),
     windows: { usual: 'picture', big: 'full-height', small: 'awning', garden: 'bifold', door: 'pivot' }, railing: { style: 'glass', material: 'steel' }, column: { shape: 'round', material: 'concrete' },
     outside: { paving: 'granite-grey', drive: 'paver-grey', deck: 'deck-teak', boundary: p('f5f3ec', 'eggshell'), gate: 'slats', fence: 'solid' }, features: ['planters', 'greenwall', 'slats', 'pergola'], garden: 'tropical',
+    volumes: ['box', 'base', 'none'], thin: true,
+    schemes: [
+      { wall: 'concrete', door: 'oak' },
+      { accent: 'stone-basalt' },
+      { wall: p('e9e4d8', 'eggshell'), accent: 'cladding-black', door: 'oak' },
+    ],
   },
   {
     id: 'monochrome', name: 'Black and White', about: 'Sharp contrast, folded frames and light lines', tiers: HIGH,
-    facade: facade(p('fbfbf9', 'eggshell'), p('222426', 'eggshell'), 'granite-black', p('222426', 'satin'), 'black-metal', p('222426', 'gloss')), roof: FLAT(0.75),
+    facade: facade(p('fbfbf9', 'eggshell'), p('222426', 'eggshell'), 'granite-black', p('222426', 'satin'), 'black-metal', p('222426', 'gloss')), roof: FLAT(0.75, undefined, 'gravel'),
     windows: { usual: 'picture', big: 'full-height', small: 'slit', garden: 'sliding', door: 'pivot' }, railing: { style: 'glass', material: 'black-metal' }, column: { shape: 'rect', material: p('222426', 'eggshell') },
     outside: { paving: 'granite-black', drive: 'paver-grey', deck: 'deck-grey', boundary: p('fbfbf9', 'eggshell'), gate: 'slats', fence: 'solid' }, features: ['frame', 'fins', 'lightlines'], garden: 'formal',
+    volumes: ['box', 'box', 'upper', 'base'], thin: true,
+    schemes: [
+      { wall: p('2f3133', 'eggshell'), accent: p('fbfbf9', 'eggshell'), door: 'oak' },
+      { accent: 'cladding-black', door: 'oak' },
+      { wall: p('d7d8d6', 'eggshell') },
+      { accent: 'granite-black', door: 'walnut' },
+    ],
   },
   {
     id: 'warm-stucco', name: 'Terracotta Modern', about: 'Warm render, timber fins and copper light', tiers: HIGH,
     facade: facade(p('efe2cf', 'eggshell'), p('a95c3f', 'eggshell'), 'ledge-sand', p('f9f1e3', 'satin'), 'bronze', 'teak'), roof: FLAT(0.75),
     windows: { usual: 'casement-3', big: 'full-height', small: 'awning', garden: 'sliding', door: 'main-sidelight' }, railing: { style: 'metal', material: 'bronze' }, column: { shape: 'rect', material: p('a95c3f', 'eggshell') },
     outside: { paving: 'paver-sand', drive: 'paver-red', deck: 'tile-terracotta', boundary: p('efe2cf', 'eggshell'), gate: 'slats', fence: 'solid' }, features: ['frame', 'fins', 'jali', 'canopy'], garden: 'lush',
+    volumes: ['box', 'upper', 'none'], thin: true,
+    schemes: [
+      { wall: p('f3e2c8', 'eggshell'), accent: p('6d7b5a', 'eggshell') },
+      { wall: p('d9b38c', 'eggshell'), accent: p('7a3f2b', 'eggshell') },
+      { wall: p('f6efe4', 'eggshell'), accent: 'cladding-cedar' },
+      { wall: p('f6e9da', 'eggshell'), accent: p('b98a3c', 'eggshell') },
+    ],
   },
 ];
+
+/** The style in another of its colour schemes. 0 is the usual one. */
+export function facadeVariant(s: FacadeStyle, n: number): FacadeStyle {
+  const scheme = n > 0 ? s.schemes?.[n - 1] : undefined;
+  if (!scheme) return s;
+  const next: Facade = { ...s.facade, ...scheme };
+  // Parts that share a colour with the walls or the trim change along with them.
+  const swap = <T extends R | undefined>(ref: T): T => {
+    for (const k of ['wall', 'accent', 'trim', 'frame', 'door'] as const) if (ref && ref === s.facade[k]) return next[k] as T;
+    return ref;
+  };
+  return {
+    ...s, facade: next, railing: { ...s.railing, material: swap(s.railing.material) }, column: { ...s.column, material: swap(s.column.material) },
+    roof: { ...s.roof, soffit: swap(s.roof.soffit), fascia: swap(s.roof.fascia), parapetMaterial: swap(s.roof.parapetMaterial) },
+    outside: { ...s.outside, boundary: swap(s.outside.boundary) },
+  };
+}
 
 const FACADES = new Map(FACADE_STYLES.map((s) => [s.id, s]));
 export const facadeStyle = (id: string | undefined): FacadeStyle | undefined => (id ? FACADES.get(id) : undefined);

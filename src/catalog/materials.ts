@@ -134,7 +134,7 @@ const ROWS: Row[] = [
   ['white-metal', 'White metal', 'metal', 'none', 1, 0.36, '#eceae6', , , { metalness: 0.1, cost: 2600, carbon: 30 }],
   ['gunmetal', 'Gunmetal', 'metal', 'brushed', 0.8, 0.34, '#54575b', '#3d4043', , v(0.3, { metalness: 1, cost: 3300, carbon: 38 })],
   ['aluminium', 'Anodised aluminium', 'metal', 'none', 1, 0.34, '#a9adb0', , , { metalness: 0.95, cost: 3000, carbon: 48 }],
-  ['corten', 'Weathering steel', 'metal', 'concrete', 1.6, 0.85, '#8a4a2a', '#5d2f1b', , v(0.9, { metalness: 0.2, cost: 3400, carbon: 34 })],
+  ['corten', 'Weathering steel', 'metal', 'concrete', 1.6, 0.85, '#6f3d26', '#472518', , v(0.9, { metalness: 0.2, cost: 3400, carbon: 34 })],
   ['iron', 'Wrought iron', 'metal', 'hammered', 0.6, 0.55, '#2a2a2b', '#161617', , v(0.3, { metalness: 0.7, cost: 2200, carbon: 28 })],
 
   // Glass.
@@ -232,7 +232,7 @@ const ROWS: Row[] = [
   ['thatch', 'Thatch', 'roofing', 'thatch', 1.5, 1, '#b79c66', '#7d653a', , v(0.5, { cost: 1900, carbon: 2 })],
   ['corrugated', 'Corrugated sheet', 'roofing', 'corrugated', 0.76, 0.42, '#a7acb0', '#878d91', , v(0.6, { metalness: 0.7, cost: 700, carbon: 24 })],
   ['roof-membrane', 'White cool-roof coating', 'roofing', 'plaster', 2.4, 0.8, '#ecebe6', , , v(0.5, { cost: 380, carbon: 6 })],
-  ['roof-terrace', 'Terracotta terrace tile', 'roofing', 'tile', 1.2, 0.75, '#b8755a', '#99593f', '#cdbca5', v(0.7, { cost: 620, carbon: 10 })],
+  ['roof-terrace', 'Terracotta terrace tile', 'roofing', 'tile', 1.2, 0.75, '#a3705b', '#8a5844', '#bfae9a', v(0.7, { cost: 620, carbon: 10 })],
   ['green-roof', 'Planted roof', 'roofing', 'grass', 2.4, 1, '#6d8344', '#4a5d2e', '#a3a55d', v(0.8, { cost: 2900, carbon: -4 })],
 
   // Ground.

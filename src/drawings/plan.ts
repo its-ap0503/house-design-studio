@@ -459,7 +459,8 @@ export function drawPlan(p: Project, levelId: Id, o: PlanOptions): Drawn[] {
   const height = order[at]?.height ?? 3;
   for (const s of under) out.push({ id: null, what: 'void', prims: stair(s, stairLayout(s, s.rise ?? below!.height), false, o.mm, o.text) });
   for (const s of of('stair')) out.push({ id: s.id, what: 'stair', prims: stair(s, stairLayout(s, s.rise ?? height), true, o.mm, o.text) });
-  const items = o.furniture || o.ceiling ? of('item').filter((i) => (itemDef(i.type)?.mount === 'ceiling' ? o.ceiling : o.furniture)).sort((a, b) => itemRank(a) - itemRank(b)) : [];
+  // Tanks and panels on the roof belong to the roof plan.
+  const items = o.furniture || o.ceiling ? of('item').filter((i) => (itemDef(i.type)?.mount === 'ceiling' ? o.ceiling : o.furniture && (o.roof || i.z < height - 0.1))).sort((a, b) => itemRank(a) - itemRank(b)) : [];
   for (const i of items) out.push({ id: i.id, what: 'item', prims: item(i) });
   for (const r of of('railing')) out.push({ id: r.id, what: 'railing', prims: railing(r) });
   const hidden = new Set(of('wall').map((w) => w.id));
