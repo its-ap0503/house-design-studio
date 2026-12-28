@@ -190,10 +190,13 @@ export function draftRecipe(tier: Tier, index: number, attempt: number): Omit<Re
   const inside = interiors(style, tier);
   const modest = tier === 'modest';
   const luxury = tier === 'luxury';
+  // Where nothing fits after many tries, the house may become a little larger.
+  const ease = Math.min(3, Math.max(0, attempt - 25) * 0.1);
 
   const floors = modest ? odds(steady, [1, 2], [6, 4]) : luxury ? odds(steady, [1, 2, 3], [2.4, 5.2, flat ? 2.4 : 1.4]) : odds(steady, [1, 2, 3], [2.4, 5.6, flat ? 2 : 1]);
   const beds = modest ? odds(steady, [1, 2, 3], floors === 1 ? [3, 6, 1.4] : [0, 3, 6]) : luxury ? odds(steady, [3, 4, 5, 6, 7], floors === 1 ? [3, 4, 1, 0, 0] : floors === 2 ? [0.6, 4, 4, 1.4, 0] : [0, 1, 4, 4, 2]) : odds(steady, [2, 3, 4, 5], floors === 1 ? [3, 4, 0.6, 0] : floors === 2 ? [0.4, 5, 4, 0.6] : [0, 1, 5, 3]);
-  const limit: [number, number] = modest ? [round(r.range(beds > 1 ? 6.4 : 5.6, 9.5), 0.1), round(r.range(9, 13.5), 0.1)] : luxury ? [round(r.range(16, 28), 0.1), round(r.range(16, 28), 0.1)] : [round(r.range(8.5, 16), 0.1), round(r.range(10.5, 18), 0.1)];
+  const most: [number, number] = modest ? [round(r.range(beds > 1 ? 6.4 : 5.6, 9.5), 0.1), round(r.range(9, 13.5), 0.1)] : luxury ? [round(r.range(16, 28), 0.1), round(r.range(16, 28), 0.1)] : [round(r.range(8.5, 16), 0.1), round(r.range(10.5, 18), 0.1)];
+  const limit: [number, number] = [round(most[0] + ease, 0.1), round(most[1] + ease, 0.1)];
 
   const extras: Extra[] = [];
   const add = (e: Extra, chance: number, ok = true): void => {
@@ -224,6 +227,11 @@ export function draftRecipe(tier: Tier, index: number, attempt: number): Omit<Re
     add('theatre', luxury ? 0.42 : 0.1, luxury || floors > 2);
     add('bar', 0.35, luxury);
     add('dressing', luxury ? 0.8 : 0.3);
+  }
+  // Where it still does not fit, the house has to do without some of its extra rooms, one after the other.
+  for (let left = attempt - 40; left > 0; left -= 15) {
+    const spare = extras.filter((e) => e !== 'court' && e !== 'garage' && e !== 'porch');
+    if (spare.length) extras.splice(extras.indexOf(r.pick(spare)), 1);
   }
   const pool = luxury && steady.chance(0.66);
 

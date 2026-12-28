@@ -148,7 +148,11 @@ export function planHouse(b: Brief): { floors: Plan[]; stair: StairRoom | null }
     const parts: Unit[] = [];
     if (axis === 'along' && !modest) parts.push(hallUnit('foyer', 'foyer', 'Foyer', SIZE[tier].foyer![0], luxury ? 2.6 : 1.6, false));
     if (has('court') && h[1] > 5) parts.push(hallUnit('hall', 'corridor', 'Gallery', 6, 1.4, true), courtUnit(luxury ? 26 : 12, luxury ? 1.7 : 1.25), hallUnit('dining', 'dining', 'Dining', SIZE[tier].dining![0], 3, true));
-    else parts.push(middle(type));
+    else {
+      parts.push(middle(type));
+      // A long hall is more than one room: the table and the sofas, or the sofas and a gallery, each have their part of it.
+      if ((type === 'dining' || type === 'family') && (luxury || q.chance(0.4))) parts.push(type === 'dining' ? hallUnit('lounge', 'family', 'Lounge', SIZE[tier].family![0], 3, true) : hallUnit('gallery', 'corridor', 'Gallery', 16, 2.4, true));
+    }
     if (ends && stair) {
       const e = hallStair(stair.depth, stair.width);
       if (axis === 'across' && q.chance(0.5)) parts.unshift(e);
@@ -167,7 +171,8 @@ export function planHouse(b: Brief): { floors: Plan[]; stair: StairRoom | null }
     add('corridor', 'along', T2, court, T2);
     if (!schemes.length) add('corridor', 'across', T2, court, T2);
   } else if (modest) {
-    add('living', 'across', [0, 0], wide, T2);
+    // A ground floor with a single row of rooms is too small to carry two bedrooms.
+    if (Math.max(0, ...perFloor) < 2) add('living', 'across', [0, 0], wide, T2);
     add('living', 'across', T, wide, T2);
     if (b.beds > 1) add('dining', 'across', T2, [2.6, 3.3], T);
     if (b.beds > 1) add('living', 'along', T2, wide, T);
@@ -208,7 +213,8 @@ export function planHouse(b: Brief): { floors: Plan[]; stair: StairRoom | null }
       const u: Unit[] = [];
       for (let k = 0; k < n; k++) {
         const kind = kindOf(k, n);
-        if (modest && kind !== 'master' && k !== 1) u.push(roomUnit(wish(kind, { name: kind === 'bedroom' ? `Bedroom ${++bedroom + 1}` : undefined }), { corner: 1 }));
+        // Small homes share a bath more often than not.
+        if (modest && kind !== 'master' && (k !== 1 || r.chance(0.6))) u.push(roomUnit(wish(kind, { name: kind === 'bedroom' ? `Bedroom ${++bedroom + 1}` : undefined }), { corner: 1 }));
         else u.push(suite(kind, modest && k === 0 ? wish('bath', { key: `common${i}`, name: 'Common bath', k: 0.85 }) : null));
       }
       if (f.h < 2.8 && !has('court') && has('family') && i === 1) u.push(roomUnit(wish('family'), { near: ['stair'] }));
@@ -227,7 +233,7 @@ export function planHouse(b: Brief): { floors: Plan[]; stair: StairRoom | null }
     const lounge = f.h >= 2.8;
     const plan = arrange({
       r, limit: b.limit, entry: false, mood, below: floors[i - 1]!.cells, fixed: { frame: f, taken },
-      schemes: [0, 1, 2].map(() => ({ axis: f.axis, a: [f.a, f.a] as Span, h: [f.h, f.h] as Span, b: [f.b, f.b] as Span, units: make(), hall: () => (has('court') ? r.shuffle([hallUnit('hall', 'corridor', 'Gallery', 6, 0.5, true), hallUnit('lounge', 'family', 'Family lounge', 14, 0.5, true)]) : first.taken.some((t) => t.row === 'hall') ? [hallUnit('hall', 'corridor', 'Gallery', 6, 0.5, true)] : [hallUnit('hall', lounge ? 'family' : 'corridor', lounge ? 'Family lounge' : 'Passage', 6, 1, true)]) })),
+      schemes: [0, 1, 2].map(() => ({ axis: f.axis, a: [f.a, f.a] as Span, h: [f.h, f.h] as Span, b: [f.b, f.b] as Span, units: make(), hall: () => (has('court') ? r.shuffle([hallUnit('hall', 'corridor', 'Gallery', 6, 0.5, true), hallUnit('lounge', 'family', 'Family lounge', 14, 0.5, true)]) : first.taken.some((t) => t.row === 'hall') ? [hallUnit('hall', 'corridor', 'Gallery', 6, 0.5, true)] : [hallUnit('hall', lounge ? 'family' : 'corridor', lounge ? 'Family lounge' : 'Passage', 6, 1, true), ...(lounge && f.h * f.length > 58 ? [hallUnit('gallery', 'corridor', 'Gallery', 16, 2.4, true)] : [])]) })),
     });
     if (!plan) return null;
     for (let k = 0; k < n; k++) {

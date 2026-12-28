@@ -7,7 +7,7 @@ import { createProject, makeLevels } from '@/model/defaults';
 import { Draft } from '@/model/draft';
 import { Rng } from '@/model/rng';
 import type { Id, MaterialRef, Opening, Project, Room, RoomType, Slab, Tier, Vec2, Wall, WallRole } from '@/model/types';
-import { type Cell, OUTSIDE, PUBLIC, type Plan, type Rect, type Space, areaOf } from './layout';
+import { type Cell, OUTSIDE, PUBLIC, type Plan, type Rect, type Space, areaOf, mainCell } from './layout';
 import type { StairRoom } from './programme';
 
 /*
@@ -135,7 +135,8 @@ function placesOf(cells: readonly Cell[], level: number): Place[] {
       mine.push(q);
     }
     const box = mine.reduce((a, b) => (areaOf(b.rect) > areaOf(a.rect) ? b : a)).rect;
-    out.push({ id: '', key: c.key, type: c.type, name: c.name, of: mine.find((q) => q.of)?.of, level, cells: mine, box, area: mine.reduce((s, q) => s + areaOf(q.rect), 0) });
+    const { type, name } = mainCell(mine);
+    out.push({ id: '', key: c.key, type, name, of: mine.find((q) => q.of)?.of, level, cells: mine, box, area: mine.reduce((s, q) => s + areaOf(q.rect), 0) });
   }
   return out;
 }
@@ -177,7 +178,7 @@ export function buildHouse(spec: HouseSpec): Shell {
   const project = createProject({
     name: spec.name, tier, facade: facade.facade, levels: makeLevels(floors.length, spec.plinth, storey), now: '2026-01-01T00:00:00.000Z',
     site: {
-      boundary: rectOf({ x0: 0, y0: 0, x1: plot.w, y1: plot.d }), setbacks: { front: yard.front - 0.15, rear: Math.round((plot.d - box.y1) * 10) / 10, left: yard.left - 0.15, right: Math.round((plot.w - box.x1) * 10) / 10 },
+      boundary: rectOf({ x0: 0, y0: 0, x1: plot.w, y1: plot.d }), setbacks: { front: yard.front - 0.15, rear: Math.round((plot.d - box.y1 - 0.15) * 100) / 100, left: yard.left - 0.15, right: Math.round((plot.w - box.x1 - 0.15) * 100) / 100 },
       roadSide: 'south', roadWidth: luxury ? 9 : 7.5, ground: 'lawn', surroundings: 'suburban',
     },
   });
@@ -532,7 +533,8 @@ function doors(h: Shell): void {
       const q = across(e, p)!;
       const l = e.s1 - e.s0 - NARROW * 2;
       const k = isOut(q) || q === p || l < 0.62 ? null : pick(q);
-      return k === null ? [] : [{ e, q, cost: k - Math.min(l, 3) * 0.3 }];
+      // A short piece of wall only takes a door that is too narrow for furniture.
+      return k === null ? [] : [{ e, q, cost: k - Math.min(l, 3) * 0.3 + (l < 0.8 && !['bath', 'powder', 'store'].includes(p.type) ? 2.5 : 0) }];
     }).sort((a, b) => a.cost - b.cost);
     for (const o of options) {
       // Doors to a bath are near the way in, bedroom doors near the bath: the rest of the room stays quiet.
@@ -728,6 +730,20 @@ function windows(h: Shell): void {
       }
     }
   }
+
+  // Large fixed panes get a part that opens where the room would have too little air without it.
+  const air = new Map<Place, { area: number; fixed: Opening[] }>();
+  for (const o of outside) {
+    const e = air.get(o.room) ?? { area: 0, fixed: [] };
+    for (const q of Object.values(h.project.entities)) {
+      if (q.kind !== 'opening' || q.wallId !== o.e.wall.id || q.t < o.e.s0 || q.t > o.e.s1) continue;
+      const { opens } = openingStyle(q.style);
+      e.area += q.width * q.height * opens;
+      if (!opens) e.fixed.push(q);
+    }
+    air.set(o.room, e);
+  }
+  for (const [room, { area, fixed }] of air) if (area < room.area * 0.13) for (const q of fixed) q.opens = true;
 }
 
 // ---------- slabs, columns and roofs ----------

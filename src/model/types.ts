@@ -83,6 +83,8 @@ export interface Opening extends EntityBase {
   frame?: MaterialRef;
   panel?: MaterialRef;
   glass?: MaterialRef;
+  /** One pane of a window can be opened, or none, whatever is usual for its style. */
+  opens?: boolean;
   /** Safety grille. */
   grille?: boolean;
   /** Projecting sunshade over the opening, m. */
@@ -515,6 +517,12 @@ export interface ProjectSettings {
   grid: number;
   /** Lamps lit in the live view. */
   lamps: boolean;
+  /** People who live here. Guessed from the bedrooms when missing. */
+  people?: number;
+  /** Insulation on the flat roofs, m. */
+  roofInsulation?: number;
+  /** What the plot allows, when the user has looked it up: built-up area over plot area, share of the plot and height in m. */
+  limits?: { far?: number; coverage?: number; height?: number };
 }
 
 export interface SheetSettings {

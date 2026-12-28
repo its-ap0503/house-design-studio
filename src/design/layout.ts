@@ -126,7 +126,7 @@ export function suiteUnit(w: RoomWish, bath: RoomWish | null, dress: RoomWish | 
       // The bath and dressing room lie between the bedroom and the hall, beside a short lobby.
       if (!spare && d > w.min + strip + 0.1 && r.chance(d > 5.4 ? 0.65 : 0.4)) {
         const deep = clamp(snap(d - Math.max(w.min, w.area / 4.2)), strip, Math.min(d - w.min, 2.6));
-        const lobby = 1.15;
+        const lobby = 1.3;
         const need = (bath.area + (dress?.area ?? 0)) / deep + lobby;
         const ideal = Math.max(w.area / (d - deep), need, w.min);
         const flip = r.chance(0.5);
@@ -339,7 +339,16 @@ export function touch(a: Rect, b: Rect): number {
 
 export const areaOf = (r: Rect): number => (r.x1 - r.x0) * (r.y1 - r.y0);
 
-const SHARE = { door: 1.0, bath: 0.85 };
+/** Smallest rooms a design may have: area m2 and width m. A little below the building code, since walls can still be moved by a hand's width. */
+export const LEAST: Partial<Record<Space, [area: number, width: number]>> = {
+  living: [9, 2.3], master: [8.4, 2.35], bedroom: [7, 2.05], kids: [7, 2.05], guest: [7, 2.05], study: [5, 1.8], family: [7.5, 2], dining: [6, 2], kitchen: [4.6, 1.6], bath: [1.75, 1.1], powder: [1.1, 0.85],
+};
+/** What walls take from a room that is measured to their middle, m. */
+const WALLS = 0.18;
+
+/** Wall that two rooms need in common. A bed has to get through a bedroom's door. */
+const SHARE = { door: 1.0, bed: 1.25, bath: 0.85 };
+const SLEEP: ReadonlySet<Space> = new Set<Space>(['master', 'bedroom', 'kids', 'guest']);
 
 function place(s: State, task: Task): { cells: Cell[]; cost: number; taken: Taken[] } | null {
   const f = s.frame;
@@ -415,6 +424,14 @@ function place(s: State, task: Task): { cells: Cell[]; cost: number; taken: Take
       if (!lay(row, mine, from, to, depth[row])) return null;
     }
   }
+  // What a small room leaves over belongs to the part of the hall that it opens to.
+  const parts = new Set(s.hall.map((u) => u.id));
+  const main = cells.filter((c) => parts.has(c.key) && c.name !== 'Hall' && !OUTSIDE.has(c.type) && c.type !== 'courtyard' && c.type !== 'stair');
+  for (const c of cells) {
+    if (c.key !== 'hall' || c.name !== 'Hall') continue;
+    const next = main.map((q) => ({ q, k: touch(c.rect, q.rect) })).sort((a, b) => b.k - a.k)[0];
+    if (next && next.k > 0.8) c.key = next.q.key;
+  }
   return { cells, cost, taken };
 }
 
@@ -454,6 +471,12 @@ interface RoomSum {
   area: number;
 }
 
+/** The cell that says what a room is: the largest one, but a strip that was left over in front of a small room never turns a hall into a passage. */
+export function mainCell(cells: readonly Cell[]): Cell {
+  const own = cells.filter((c) => c.type !== 'corridor');
+  return (own.length ? own : cells).reduce((a, b) => (areaOf(b.rect) > areaOf(a.rect) ? b : a));
+}
+
 export function roomsOf(cells: readonly Cell[]): Map<string, RoomSum> {
   const out = new Map<string, RoomSum>();
   for (const c of cells) {
@@ -461,6 +484,7 @@ export function roomsOf(cells: readonly Cell[]): Map<string, RoomSum> {
     if (r) {
       r.cells.push(c);
       r.area += areaOf(c.rect);
+      if (r.type === 'corridor') r.type = c.type;
     } else out.set(c.key, { key: c.key, type: c.type, of: c.of, want: c.want, cells: [c], area: areaOf(c.rect) });
   }
   return out;
@@ -522,7 +546,20 @@ function score(cells: readonly Cell[], s: State, task: Task): number {
       else if (k > 1.5) cost += (k - 1.5) * 8;
     }
 
+    // Nobody can use a room without space to move.
+    const least = LEAST[r.type];
+    if (least) {
+      const q = mainCell(r.cells).rect;
+      const [w, d] = [q.x1 - q.x0 - WALLS, q.y1 - q.y0 - WALLS];
+      const short = Math.max(0, least[1] + 0.05 - Math.min(w, d)) * 60 + Math.max(0, least[0] * 1.03 - w * d - (r.area - areaOf(q))) * 12;
+      if (short > 0) cost += 30 + short;
+    }
+
+    // Rooms like halls of a hotel cost much and feel empty.
+    if (PUBLIC.has(r.type) && r.area > 60) cost += (r.area - 60) * 0.3;
+
     // Ways in.
+    const way = SLEEP.has(r.type) ? SHARE.bed : SHARE.door;
     if (r.of) {
       const p = rooms.get(r.of);
       const k = p ? shared(r, p) : 0;
@@ -533,9 +570,9 @@ function score(cells: readonly Cell[], s: State, task: Task): number {
       for (const p of publics) {
         const k = shared(r, p);
         best = Math.max(best, k);
-        if (k >= SHARE.door && p.type !== 'living') quiet = true;
+        if (k >= way && p.type !== 'living') quiet = true;
       }
-      if (best < SHARE.door) cost += 60 + (SHARE.door - best) * 20;
+      if (best < way) cost += 60 + (way - best) * 20;
       else if (!quiet && /bed|master|kids|guest|bath|powder/.test(r.type)) cost += 5;
     }
   }

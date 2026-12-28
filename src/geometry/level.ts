@@ -178,8 +178,22 @@ export function resolveWalls(walls: readonly Wall[], openings: readonly Opening[
 }
 
 /** Splits the outline of the solid walls into faces and says which wall each belongs to. */
-function facesOf(solid: readonly Region[], geoms: readonly WallGeom[], spaceAt: (p: Vec2) => string): WallFace[] {
+function facesOf(solid: readonly Region[], geoms: readonly WallGeom[], dividers: readonly WallGeom[], spaceAt: (p: Vec2) => string): WallFace[] {
   const faces: WallFace[] = [];
+  /** Where dividers end on the stretch from p to q: from there on the wall belongs to the next room. */
+  const cuts = (p: Vec2, d: Vec2, from: number, to: number): number[] => {
+    const at: number[] = [];
+    for (const g of dividers) {
+      if (Math.abs(cross(d, g.dir)) < 0.05) continue;
+      const hit = lineCross(p, d, g.wall.a, g.dir);
+      if (!hit) continue;
+      const s = dot(sub(hit, g.wall.a), g.dir);
+      if (Math.min(Math.abs(s), Math.abs(s - g.length)) > 0.35 && (s < 0 || s > g.length)) continue;
+      const u = dot(sub(hit, p), d);
+      if (u > from + 0.02 && u < to - 0.02) at.push(u);
+    }
+    return at.sort((a, b) => a - b);
+  };
   const rings: Vec2[][] = [];
   for (const r of solid) {
     rings.push(simplifyRing(r.outer, 5e-4));
@@ -215,18 +229,16 @@ function facesOf(solid: readonly Region[], geoms: readonly WallGeom[], spaceAt: 
       hits.sort((x, y) => x.from - y.from);
       const emit = (from: number, to: number, g: WallGeom, side: 'left' | 'right' | 'cap') => {
         if (to - from < 1e-4) return;
-        const p0 = mad(p, d, from);
-        const p1 = mad(p, d, to);
-        const probe = mad(mad(p, d, (from + to) / 2), out, 0.03);
-        faces.push({
-          wallId: g.wall.id,
-          side,
-          p0,
-          p1,
-          s0: dot(sub(p0, g.wall.a), g.dir),
-          s1: dot(sub(p1, g.wall.a), g.dir),
-          space: spaceAt(probe),
-        });
+        const stops = [...cuts(p, d, from, to), to];
+        const spaces = stops.map((s, i) => spaceAt(mad(mad(p, d, ((stops[i - 1] ?? from) + s) / 2), out, 0.03)));
+        let start = from;
+        for (const [i, stop] of stops.entries()) {
+          if (spaces[i + 1] === spaces[i]) continue;
+          const p0 = mad(p, d, start);
+          const p1 = mad(p, d, stop);
+          faces.push({ wallId: g.wall.id, side, p0, p1, s0: dot(sub(p0, g.wall.a), g.dir), s1: dot(sub(p1, g.wall.a), g.dir), space: spaces[i]! });
+          start = stop;
+        }
       };
       let at = 0;
       for (const h of hits) {
@@ -317,9 +329,10 @@ export function computeLevel(level: Level, clearHeight: number, walls: readonly 
     entry.members.push(g);
   }
   const wallGroups: WallGroup[] = [];
+  const dividers = list.filter((g) => g.wall.role === 'divider');
   for (const entry of groups.values()) {
     const solid = unionRings(entry.members.map((g) => g.outline));
-    wallGroups.push({ base: entry.base, height: entry.height, solid, faces: facesOf(solid, entry.members, spaceAt) });
+    wallGroups.push({ base: entry.base, height: entry.height, solid, faces: facesOf(solid, entry.members, dividers, spaceAt) });
   }
   for (const g of wallGroups) {
     for (const f of g.faces) {

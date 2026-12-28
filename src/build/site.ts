@@ -13,6 +13,15 @@ const OUTSKIRTS: Record<Site['surroundings'], MaterialRef> = {
 export const roadDirection = (side: Site['roadSide']): Vec2 =>
   side === 'south' ? { x: 0, y: -1 } : side === 'north' ? { x: 0, y: 1 } : side === 'east' ? { x: 1, y: 0 } : { x: -1, y: 0 };
 
+/** The part of the plot that may be built on: inside the set-backs. */
+export function buildingLine(s: Site): Vec2[] {
+  const b = bounds(s.boundary);
+  const sides = { south: { front: 'south', left: 'west', right: 'east', rear: 'north' }, north: { front: 'north', left: 'east', right: 'west', rear: 'south' }, east: { front: 'east', left: 'south', right: 'north', rear: 'west' }, west: { front: 'west', left: 'north', right: 'south', rear: 'east' } }[s.roadSide];
+  const by: Record<string, number> = {};
+  for (const k of ['front', 'left', 'right', 'rear'] as const) by[sides[k]] = s.setbacks[k];
+  return [{ x: b.minX + by.west!, y: b.minY + by.south! }, { x: b.maxX - by.east!, y: b.minY + by.south! }, { x: b.maxX - by.east!, y: b.maxY - by.north! }, { x: b.minX + by.west!, y: b.maxY - by.north! }];
+}
+
 /** Plot, land around it, footpath and road. */
 export function buildSite(ctx: HouseContext): Chunk[] {
   const { project } = ctx;

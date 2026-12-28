@@ -143,6 +143,8 @@ const ROWS: Row[] = [
   ['glass-bronze', 'Bronze tinted glass', 'glass', 'none', 1, 0.0, '#b39a82', , , { transmission: 1, ior: 1.5, cost: 1900, carbon: 19 }],
   ['glass-blue', 'Blue tinted glass', 'glass', 'none', 1, 0.0, '#a9c4d2', , , { transmission: 1, ior: 1.5, cost: 1800, carbon: 19 }],
   ['glass-frosted', 'Frosted glass', 'glass', 'none', 1, 0.45, '#eef4f3', , , { transmission: 0.9, ior: 1.5, cost: 1900, carbon: 20 }],
+  ['glass-double', 'Double glass', 'glass', 'none', 1, 0.0, '#eef6f3', , , { transmission: 1, ior: 1.5, cost: 3400, carbon: 38 }],
+  ['glass-cool', 'Double glass against the sun', 'glass', 'none', 1, 0.0, '#c3d0cf', , , { transmission: 1, ior: 1.5, cost: 4300, carbon: 41 }],
   ['glass-amber', 'Amber glass', 'glass', 'none', 1, 0.02, '#e0a050', , , { transmission: 0.95, ior: 1.5, cost: 2100, carbon: 20 }],
   ['mirror', 'Mirror', 'glass', 'none', 1, 0.01, '#e9edee', , , { metalness: 1, cost: 1500, carbon: 20 }],
   ['mirror-smoked', 'Smoked mirror', 'glass', 'none', 1, 0.02, '#6d6863', , , { metalness: 1, cost: 2100, carbon: 20 }],

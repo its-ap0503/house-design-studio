@@ -406,6 +406,77 @@ function living(p: P, both: boolean, high: boolean): void {
   extras(p, spot);
 }
 
+/** Free floor round a point, m: to the edge of the room and to everything that stands on it. */
+function clearing(p: P, q: Vec2): number {
+  let r = p.gapTo(q);
+  for (const i of p.items) {
+    const def = itemDef(i.type);
+    if (def?.flat || (def?.mount ?? 'floor') !== 'floor' || i.z > 0.4) continue;
+    const v = rotate(sub(q, i.position), -rad(i.rotation));
+    r = Math.min(r, Math.hypot(Math.max(0, Math.abs(v.x) - i.size[0] / 2), Math.max(0, Math.abs(v.y) - i.size[1] / 2)));
+  }
+  return r;
+}
+
+/** Four chairs round a low table on a rug, for a talk away from the television. */
+function circle(p: P, c: Vec2): boolean {
+  const chair = pick(p, 'armchair');
+  const [, cd] = itemDef(chair.type)!.size;
+  const start = p.point0;
+  const turn = p.r.pick([0, 45]);
+  if (!p.try({ type: 'coffee-table', options: { shape: 'round' }, size: [0.9, 0.9, 0.36] }, c, 0)) return false;
+  let n = 0;
+  for (const a of [0, 90, 180, 270]) if (p.try(of(chair), add(c, rotate({ x: 0, y: 0.45 + 0.36 + cd / 2 }, rad(a + turn))), a + turn)) n++;
+  if (n < 3) {
+    p.back(start);
+    return false;
+  }
+  p.try({ type: 'rug', options: { shape: 'round' }, size: [2.9, 2.9, 0.012] }, c, 0, { soft: true, loose: true });
+  return true;
+}
+
+/** Table for cards, homework or a late breakfast. */
+function cards(p: P, c: Vec2): boolean {
+  const chair = pick(p, 'diningChair');
+  const [, cd] = itemDef(chair.type)!.size;
+  const table = p.try({ type: 'dining-table', options: { shape: 'round', base: 'pedestal' }, size: [1.1, 1.1, 0.75] }, c, 0);
+  if (!table) return false;
+  for (const a of [45, 135, 225, 315]) p.put(of(chair), add(c, rotate({ x: 0, y: 0.55 + cd / 2 - 0.2 }, rad(a))), a, true);
+  onTop(p, table, { type: 'vase', options: { style: 'flowers', shape: 'belly' }, size: [0.2, 0.2, 0.4] });
+  pendant(p, pick(p, 'diningLight').type === 'pendant-row' ? { type: 'pendant', options: { style: 'dome' } } : pick(p, 'diningLight'), c, 1.65, [0.6, 0.6]);
+  return true;
+}
+
+/** A large room looks bare with one group of furniture in it, so its empty floor gets more of them. */
+function company(p: P, kinds: readonly ('talk' | 'circle' | 'cards' | 'piano' | 'pool')[]): void {
+  const left = p.r.shuffle([...kinds]);
+  const b = bounds(p.region.outer);
+  for (let turn = 0; turn < 4 && left.length && p.area > 34; turn++) {
+    let best: Vec2 | null = null;
+    let most = 1.75;
+    for (let x = b.minX + 1; x < b.maxX - 0.9; x += 0.4) for (let y = b.minY + 1; y < b.maxY - 0.9; y += 0.4) {
+      const q = { x, y };
+      const free = Math.min(clearing(p, q), doorAway(p, q) - 0.2);
+      if (free > most) {
+        most = free;
+        best = q;
+      }
+    }
+    if (!best) return;
+    const at = best;
+    const rot = b.maxX - b.minX > b.maxY - b.minY ? 0 : 90;
+    const done = left.find((k) => {
+      if (k === 'talk') return most > 2.3 && talk(p, at) !== null;
+      if (k === 'circle') return circle(p, at);
+      if (k === 'cards') return cards(p, at);
+      if (k === 'pool') return most > 2.2 && !!p.try({ type: 'pool-table' }, at, rot) && pendant(p, { type: 'pendant-row', options: { style: 'cone', count: 3 } }, at, 1.75, [1.8, 0.4], rot) !== undefined;
+      return most > 1.9 && !!p.try({ type: 'piano', options: { style: 'grand' }, size: [1.5, 1.9, 1] }, at, rot + 35) && !!p.try({ type: 'rug', size: [2.9, 2.6, 0.012] }, at, rot + 35, { soft: true, loose: true });
+    });
+    if (!done) return;
+    left.splice(left.indexOf(done), 1);
+  }
+}
+
 /** What else a living room gets when there is space. */
 function extras(p: P, spot: Vec2 | null): void {
   const { r } = p;
@@ -419,6 +490,7 @@ function extras(p: P, spot: Vec2 | null): void {
     if (r.chance(0.8)) pair(p, spot);
   }
   swing(p, spot, p.load < 0.3 ? 0.6 : 0.2);
+  if (!low(p)) company(p, lux(p) ? ['talk', 'circle', 'cards', ...(p.items.some((i) => i.type === 'piano') ? [] : ['piano' as const]), ...(p.items.some((i) => i.type === 'pool-table') ? [] : ['pool' as const])] : ['circle', 'cards']);
   plant(p, spot ?? undefined);
   if (!low(p)) plant(p);
   airCon(p, spot ?? undefined);
@@ -527,6 +599,7 @@ function diningRoom(p: P, toward: Vec2 | null, lone: boolean): void {
     const f = mad(at, norm(sub(heart(p), at)), 1.6);
     if (long > 5) fan(p, dist(heart(p), at) > 1.2 ? heart(p) : f);
   }
+  if (!low(p)) company(p, lux(p) ? ['talk', 'circle', 'piano'] : ['circle']);
   plant(p);
   if (!low(p) && r.chance(0.6)) art(p, null, 1.1, 1.3);
 }
@@ -816,6 +889,17 @@ function sinkSide(q: { side: Side }, a: number, b: number): string {
 
 // ---------- wet rooms ----------
 
+/** Whether somebody can step out of a shower: a stretch of its front as wide as a person is free. */
+function wayIn(p: P, shower: Item): boolean {
+  const [w, d] = shower.size;
+  const n = Math.max(1, Math.ceil((w - 0.52) / 0.1));
+  for (let i = 0; i <= n; i++) {
+    const x = w <= 0.56 ? 0 : -w / 2 + 0.27 + ((w - 0.54) * i) / n;
+    if (p.fits(p.ring(add(shower.position, rotate({ x, y: -d / 2 - 0.27 }, rad(shower.rotation))), 0.52, 0.5, shower.rotation), 0.02, 1.9, 'things')) return true;
+  }
+  return false;
+}
+
 function bath(p: P, master: boolean): void {
   const { r } = p;
   const entry = p.entry ?? heart(p);
@@ -827,7 +911,8 @@ function bath(p: P, master: boolean): void {
     { shower: [1.2, 0.95], full: true, tub: false, van: lux(p) ? 1.6 : low(p) ? 0.6 : 1.1 }, { shower: [1.05, 0.9], full: true, tub: false, van: low(p) ? 0.55 : 0.8 },
     { shower: [0.95, 0.85], full: false, tub: false, van: 0.6 }, { shower: [0.8, 0.8], full: false, tub: false, van: 0.5 },
   ];
-  for (const v of variants) {
+  // Only when nothing else works the shower may be a squeeze.
+  for (const strict of [true, false]) for (const v of variants) {
     const start = p.point0;
     let shower: Item | null = null;
     // Across the whole far end when the room is narrow, or else in a corner.
@@ -864,7 +949,7 @@ function bath(p: P, master: boolean): void {
       const inView = Math.abs(dot(sub(entry, q.at), q.side.d)) < 0.5 && dot(sub(entry, q.at), q.side.n) > 0.4;
       return (inView ? -0.8 : 0) + Math.min(2.5, far(q.at)) * 0.3 - Math.abs(dist(q.at, van.item.position) - 0.95) * 0.3;
     } });
-    if (!van || !wc) {
+    if (!van || !wc || (strict && !wayIn(p, shower))) {
       p.back(start);
       continue;
     }
@@ -973,6 +1058,7 @@ function hall(p: P, foyer: boolean): void {
     const c = heart(p);
     p.try({ type: 'rug', size: alongX ? [Math.min(4, long * 0.55), Math.min(1.4, narrow * 0.5), 0.012] : [Math.min(1.4, narrow * 0.5), Math.min(4, long * 0.55), 0.012] }, c, 0, { soft: true, loose: true });
   }
+  if (!low(p) && !foyer && narrow > 3.4) company(p, ['circle', 'talk', 'cards']);
   const pics = Math.min(low(p) ? 1 : 4, Math.floor(long / 2.4));
   for (let i = 0; i < pics; i++) art(p, null, r.range(0.5, 0.9), 1.35);
   if (narrow > 1.2) plant(p);
@@ -1091,8 +1177,11 @@ function dressing(p: P): void {
   const tall = Math.min(p.height - 0.08, 2.7);
   const sides = [...p.sides].filter((s) => !hasWindow(s)).sort((a, b) => b.length - a.length);
   let n = 0;
+  let first: Side | null = null;
   for (const s of sides) {
     if (n >= 2) break;
+    // Two rows only face each other where somebody can still dress in between.
+    if (first && dot(first.n, s.n) < -0.9 && Math.abs(dot(sub(p.on(first, 0, 0), p.on(s, 0, 0)), s.n)) < 0.58 * 2 + 0.85) continue;
     const run = p.runs(s, tall).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
     if (!run || run[1] - run[0] < 0.8) continue;
     for (const cut of [0.04, 0.35, 0.7, 1]) {
@@ -1102,7 +1191,9 @@ function dressing(p: P): void {
       const piece = of(role, [w, 0.58, tall], lux(p) ? { doors: n === 0 ? 'open' : role.options?.doors ?? 'hinged' } : undefined);
       const it = p.try(piece, p.on(s, run[0] + 0.02 + w / 2, 0.3), turnTo(s.n)) ?? p.try(piece, p.on(s, run[1] - 0.02 - w / 2, 0.3), turnTo(s.n));
       if (it) {
+        p.reserve(it, 0.55);
         n++;
+        first ??= s;
         break;
       }
     }

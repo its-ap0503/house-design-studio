@@ -1,5 +1,5 @@
 import { roofShape } from '@/build/roofs';
-import { roadDirection } from '@/build/site';
+import { buildingLine, roadDirection } from '@/build/site';
 import { type StairLayout, stairLayout } from '@/build/stairs';
 import { GROUND_USES } from '@/build/support';
 import { resolveRef } from '@/build/house';
@@ -457,11 +457,7 @@ function site(p: Project, o: PlanOptions): Drawn[] {
     { k: 'line', a: mad(mid(near, far), along, -w), b: mad(mid(near, far), along, w), pen: pen('site', 0.18, 'faint', [5, 3]) },
     { k: 'text', at: mad(mid(near, far), out, -s.roadWidth * 0.24), text: `ROAD ${formatLength(s.roadWidth, o.units)} WIDE`, size: 2.2 * (o.text ?? 1), angle: readable(angleOf(along)), align: 'center', base: 'middle', pen: pen('site', 0.18, 'soft') },
   ];
-  const sb = s.setbacks;
-  const sides = { south: { front: 'south', left: 'west', right: 'east', rear: 'north' }, north: { front: 'north', left: 'east', right: 'west', rear: 'south' }, east: { front: 'east', left: 'south', right: 'north', rear: 'west' }, west: { front: 'west', left: 'north', right: 'south', rear: 'east' } }[s.roadSide];
-  const by = { south: 0, north: 0, east: 0, west: 0 } as Record<string, number>;
-  for (const k of ['front', 'left', 'right', 'rear'] as const) by[sides[k]] = sb[k];
-  const inner: Vec2[] = [{ x: b.minX + by.west!, y: b.minY + by.south! }, { x: b.maxX - by.east!, y: b.minY + by.south! }, { x: b.maxX - by.east!, y: b.maxY - by.north! }, { x: b.minX + by.west!, y: b.maxY - by.north! }];
+  const inner = buildingLine(s);
   return [
     { id: null, what: 'site', prims: road },
     { id: null, what: 'site', prims: [{ k: 'path', pts: s.boundary, closed: true, fill: o.rooms === 'finish' ? { material: resolveRef(p, s.ground), color: swatch(material(s.ground, p)), opacity: 0.55 } : o.rooms === 'type' ? { color: '#eef2e8' } : undefined, pen: pen('site', 0.5, 'ink', [8, 1.5, 1, 1.5, 1, 1.5]) }] },

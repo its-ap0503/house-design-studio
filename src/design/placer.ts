@@ -153,6 +153,14 @@ export interface PlacerOptions {
   nextId?: () => Id;
 }
 
+/** The floor a piece covers. A corner sofa leaves the space between its two parts free. */
+export function floorOf(it: Item): Vec2[][] {
+  const [w, d] = it.size;
+  if (it.type !== 'sofa-corner') return [orientedRect(it.position, w, d, rad(it.rotation))];
+  const part = (x: number, y: number, a: number, b: number): Vec2[] => orientedRect(add(it.position, rotate({ x, y }, rad(it.rotation))), a, b, rad(it.rotation));
+  return [part(0, (d - 0.97) / 2, w, 0.97), part((it.options?.side === 'left' ? -1 : 1) * (w / 2 - 0.5), 0, 1, d)];
+}
+
 export class Placer {
   readonly project: Project;
   readonly region: Region;
@@ -325,18 +333,11 @@ export class Placer {
     }
   }
 
-  private parts(it: Item): Vec2[][] {
-    const [w, d] = it.size;
-    if (it.type !== 'sofa-corner') return [this.ring(it.position, w, d, it.rotation)];
-    const part = (x: number, y: number, a: number, b: number): Vec2[] => this.ring(add(it.position, rotate({ x, y }, rad(it.rotation))), a, b, it.rotation);
-    return [part(0, (d - 0.97) / 2, w, 0.97), part((it.options?.side === 'left' ? -1 : 1) * (w / 2 - 0.5), 0, 1, d)];
-  }
-
   private mark(it: Item, loose: boolean): Standing {
     const def = itemDef(it.type);
     const ceiling = def?.mount === 'ceiling';
     const z0 = ceiling ? this.height - it.z - it.size[2] : it.z;
-    const t: Standing = { item: it, rings: this.parts(it), z0, z1: ceiling ? this.height : it.z + it.size[2], loose };
+    const t: Standing = { item: it, rings: floorOf(it), z0, z1: ceiling ? this.height : it.z + it.size[2], loose };
     if (def?.flat) return t;
     this.things.push(t);
     if (!loose && z0 < 1.2) for (const q of t.rings) this.stamp(q, 1);
