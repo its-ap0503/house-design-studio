@@ -421,6 +421,8 @@ typedef struct { V3 dir, rad; float dist, pdf, w; } LampPick;
 /* Takes a few lamps at random and keeps the one that matters most here. */
 static int pick_lamp(const Scene *s, const Surf *q, const Lobes *l, Rng *r, int tries, LampPick *out) {
   float total = 0.f, best = 0.f;
+  /* On a rough surface the angle alone says enough about how much a lamp matters. */
+  int rough = l->a > 0.16f && l->coat <= 0.f;
   const Zone *z = q->zone < s->zone_count ? &s->zones[q->zone] : 0;
   float share = z && z->light_power > 0.f ? ZONE_SHARE : 0.f;
   for (int k = 0; k < tries; k++) {
@@ -455,9 +457,14 @@ static int pick_lamp(const Scene *s, const Surf *q, const Lobes *l, Rng *r, int 
     V3 rad = v3(g->rad[0], g->rad[1], g->rad[2]);
     float lm = lum3(rad);
     float pdf = lamp_area_pdf(s, lm, g->zone, q->zone) * d2 / cl;
-    float pb;
-    V3 f = eval_lobes(l, w, &pb);
-    float target = lum3(f) * lm;
+    float target;
+    if (rough) {
+      float nl = dot3(l->n, w);
+      target = (nl > 0.f ? nl : -nl * l->transl) * lm;
+    } else {
+      float pb;
+      target = lum3(eval_lobes(l, w, &pb)) * lm;
+    }
     if (target <= 0.f || pdf <= 0.f) continue;
     float wt = target / pdf;
     total += wt;
@@ -669,8 +676,8 @@ static V3 radiance(const Scene *s, const Camera *cam, V3 o, V3 d, Rng *r, Aov *a
     /* Bent normals must not send light through the surface. */
     if (p <= 1e-9f || (dot3(q.ng, wi) <= 0.f && dot3(l.n, wi) > 0.f)) break;
     thr = scale3(mul3(thr, f), 1.f / p);
-    if (depth >= 2) {
-      float live = fmin1(0.95f, max3(thr));
+    if (depth >= 1) {
+      float live = fmin1(0.95f, max3(thr) * 1.2f);
       if (rand1(r) >= live) break;
       thr = scale3(thr, 1.f / live);
     }

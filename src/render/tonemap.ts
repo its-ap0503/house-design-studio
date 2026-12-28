@@ -20,8 +20,8 @@ export function autoExposure(sum: Float32Array, count: number, stride = 4): numb
   for (let i = lo; i < hi; i++) s += logs[i]!;
   const mean = s / (hi - lo);
   const bright = logs[Math.min(logs.length - 1, Math.floor(logs.length * 0.97))]!;
-  // Aim for mid grey, but never push the highlights more than about four and a half stops over it.
-  return Math.min(Math.log2(0.2) - mean, Math.log2(0.2) + 4.6 - bright);
+  // Aim a little above mid grey, but never push the highlights more than about four and a half stops over it.
+  return Math.min(Math.log2(0.27) - mean, Math.log2(0.27) + 4.6 - bright);
 }
 
 /* AgX by Troy Sobotka, with Benjamin Wrensch's polynomial fit of the curve. */

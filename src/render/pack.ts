@@ -30,6 +30,8 @@ export interface PackOptions {
   /** Emission multiplier for lamps, so that evening pictures can be balanced. */
   lampPower?: number;
   hideEntities?: ReadonlySet<Id>;
+  /** For pictures with the roof or walls taken off: daylight comes in from everywhere, not only through windows. */
+  cutaway?: boolean;
 }
 
 export interface TextureRequest {
@@ -76,7 +78,7 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
   ctx.geoms.forEach((g) => {
     for (const r of g.rooms) if (r.room?.open !== 'sky') zones.set(r.id, zones.size + 1);
   });
-  const zoneOf = (space?: string): number => (space ? (zones.get(space) ?? 0) : 0);
+  const zoneOf = (space?: string): number => (space && !opts.cutaway ? (zones.get(space) ?? 0) : 0);
   const levelIndex = new Map(ctx.levels.map((l, i) => [l.id, i]));
   const zoneAt = (levelId: Id | null, x: number, z: number): number => {
     const g = ctx.geoms[levelIndex.get(levelId ?? '') ?? -1];
@@ -223,7 +225,7 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
     }
   }
 
-  const portals = windowPortals(ctx, zoneOf, cut);
+  const portals = opts.cutaway ? [] : windowPortals(ctx, zoneOf, cut);
 
   // Lay everything out.
   let vertTotal = 0;

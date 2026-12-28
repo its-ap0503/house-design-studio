@@ -1,5 +1,6 @@
 import { bounds, offsetRegions, region, simplifyRing, subtract } from '@/geometry/polygon';
 import type { MaterialRef, Site, Vec2 } from '@/model/types';
+import { buildSurroundings } from './context';
 import type { HouseContext } from './house';
 import { type Chunk, PartSet, flat } from './parts';
 import { prism } from './stairs';
@@ -50,5 +51,17 @@ export function buildSite(ctx: HouseContext): Chunk[] {
     const m = edge + path + site.roadWidth / 2;
     for (let s = -60; s < 60; s += 5) flat(dash, [at(mid + s, m - 0.06), at(mid + s + 2.4, m - 0.06), at(mid + s + 2.4, m + 0.06), at(mid + s, m + 0.06)], [], -0.106, true);
   }
+  const spans = site.boundary.map((p) => ({ along: p.x * across.x + p.y * across.y, away: p.x * out.x + p.y * out.y }));
+  buildSurroundings(set, site, {
+    at,
+    turn: (Math.atan2(across.y, across.x) * 180) / Math.PI,
+    mid,
+    left: Math.min(...spans.map((q) => q.along)),
+    right: Math.max(...spans.map((q) => q.along)),
+    front: edge,
+    rear: Math.min(...spans.map((q) => q.away)),
+    roadEnd: hasRoad ? roadEnd : edge,
+    hasRoad,
+  });
   return [set.finish('site')];
 }
