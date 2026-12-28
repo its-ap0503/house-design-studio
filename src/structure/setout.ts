@@ -432,6 +432,13 @@ export function setOut(project: Project): SetOut {
       next = put(base, draft);
       grown = true;
     }
+    // Slabs rest on beams that have grown or turned since they were first sized.
+    const thicker = pass < 3 ? thicken(whole()) : null;
+    if (thicker) {
+      base = { ...base, levels: thicker.levels, entities: { ...base.entities, ...thicker.slabs } };
+      next = put(base, draft);
+      grown = true;
+    }
     const now = whole();
     const solved = solveHouse(now);
     if (!solved.results.length) break;

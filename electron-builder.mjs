@@ -37,7 +37,7 @@ export default {
     signAndEditExecutable: true,
   },
   nsis: {
-    artifactName: 'House Design Studio Setup ${version}.${ext}',
+    artifactName: 'House-Design-Studio-Setup-${version}.${ext}',
     oneClick: false,
     perMachine: false,
     allowElevation: true,
@@ -54,5 +54,5 @@ export default {
     deleteAppDataOnUninstall: false,
     differentialPackage: false,
   },
-  portable: { artifactName: 'House Design Studio ${version} portable.${ext}' },
+  portable: { artifactName: 'House-Design-Studio-${version}-portable.${ext}' },
 };

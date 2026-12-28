@@ -7,8 +7,12 @@ on:
         description: Only pack the folder and open files with it
         type: boolean
         default: false
+      release:
+        description: Put the installer on the Releases page when every test has passed
+        type: boolean
+        default: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   app:
     runs-on: windows-latest
@@ -71,16 +75,12 @@ jobs:
           Start-Process (Get-ChildItem $folder -Filter 'Uninstall*.exe').FullName -ArgumentList '/S' -Wait
           Start-Sleep 8
           if (Test-Path "$folder\House Design Studio.exe") { exit 1 }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pictures
-          path: test-results/app
-          retention-days: 5
-      - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.quick }}
-        with:
-          name: installer
-          path: release/*.exe
-          retention-days: 5
-          compression-level: 0
+      - name: Put the installer on the Releases page
+        if: ${{ inputs.release && !inputs.quick }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "House Design Studio ${tag#v}" --notes-file docs/RELEASE.md
+          gh release edit "$tag" --notes-file docs/RELEASE.md
+          gh release upload "$tag" release/*.exe --clobber

@@ -161,19 +161,22 @@ try {
 }
 await first.app.close().catch(() => undefined);
 
-const again = await start(join(files, made('.house')[0] ?? 'none'));
-page = again.page;
-try {
-  await page.waitForSelector('.bench');
-  must(true, 'a design opens with the app');
-  must(!(await page.locator('.tour').count()), 'the tour comes once');
-  await page.waitForTimeout(5000);
-  await shot('again');
-} catch (err) {
-  must(false, String(err).slice(0, 600));
-  await shot('stopped-again').catch(() => undefined);
+// On Windows `open.ps1` does this without anything attached: a second start under this test's control hangs there.
+if (process.platform !== 'win32') {
+  const again = await start(join(files, made('.house')[0] ?? 'none'));
+  page = again.page;
+  try {
+    await page.waitForSelector('.bench');
+    must(true, 'a design opens with the app');
+    must(!(await page.locator('.tour').count()), 'the tour comes once');
+    await page.waitForTimeout(5000);
+    await shot('again');
+  } catch (err) {
+    must(false, String(err).slice(0, 600));
+    await shot('stopped-again').catch(() => undefined);
+  }
+  await again.app.close().catch(() => undefined);
 }
-await again.app.close().catch(() => undefined);
 rmSync(user, { recursive: true, force: true, maxRetries: 5 });
 rmSync(files, { recursive: true, force: true, maxRetries: 5 });
 if (unseen.size) say(`${unseen.size} pictures are not there yet`);
