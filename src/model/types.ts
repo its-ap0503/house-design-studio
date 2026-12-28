@@ -391,6 +391,8 @@ export interface Material {
   relief?: number;
   /** How much the tone varies from piece to piece, 0 to 1. */
   variation?: number;
+  /** Picks one of the variants of a pattern (artworks, rugs, wallpapers) and shuffles the rest. */
+  seed?: number;
   /** Data URL for imported textures. */
   image?: string;
   tags?: string[];
