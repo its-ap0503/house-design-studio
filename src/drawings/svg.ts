@@ -1,6 +1,7 @@
 import type { Vec2 } from '@/model/types';
 import { LOOKS, type Look } from './canvas';
 import type { Drawn } from './plan';
+import { base64, png } from './png';
 import type { Fill, HatchKind, Pen, Prim, Tone } from './prims';
 
 export interface SvgOptions {
@@ -72,6 +73,10 @@ export function toSvg(parts: readonly Pick<Drawn, 'prims'>[], o: SvgOptions): st
       const [x0, y0] = at(p.at).split(' ');
       const turn = p.angle ? ` rotate(${n((-p.angle * 180) / Math.PI)})` : '';
       body.push(`<text transform="translate(${x0} ${y0})${turn}" y="${n(y)}" font-size="${n(size)}" text-anchor="${anchor}" fill="${colour(p.pen.color)}"${p.bold ? ' font-weight="500"' : ''}${p.halo ? ` stroke="${look.paper}" stroke-opacity="0.82" stroke-width="${n(size * 0.28)}" paint-order="stroke" stroke-linejoin="round"` : ''}>${esc(p.text)}</text>`);
+      return;
+    }
+    if (p.k === 'image') {
+      body.push(`<image x="${n((p.box.minX - box.minX) / mm)}" y="${n((box.maxY - p.box.maxY) / mm)}" width="${n((p.box.maxX - p.box.minX) / mm)}" height="${n((p.box.maxY - p.box.minY) / mm)}" preserveAspectRatio="none" href="data:image/png;base64,${base64(png(p.w, p.h, p.data))}"/>`);
       return;
     }
     let d: string;

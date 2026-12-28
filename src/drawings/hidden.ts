@@ -23,6 +23,8 @@ export interface Solid {
   crease: number;
   /** Draws nothing but the outline of the owner, as for plants. */
   outline?: boolean;
+  /** Hides what is behind it but gets no lines of its own. */
+  mute?: boolean;
   /** Leaves out faces that look away from the viewer. */
   culled?: boolean;
   /** Heaviest line this piece may get, so that railings and furniture stay light. */
@@ -43,6 +45,8 @@ export interface ViewFrame {
   far: number;
   /** Size of a cell of the depth picture, m. */
   step: number;
+  /** Shifts u and v with the distance, for looking along slanting light. */
+  slant?: readonly [u: number, v: number];
 }
 
 /** 1 thin detail, 2 a small step in depth, 3 a big one, 4 against the sky. */
@@ -185,6 +189,10 @@ function viewRows(f: ViewFrame, m: readonly number[] | null): number[] {
   const u = [r.x, 0, -r.y, -(f.origin.x * r.x + f.origin.y * r.y)];
   const v = [0, 1, 0, 0];
   const d = [f.ahead.x, 0, -f.ahead.y, -(f.origin.x * f.ahead.x + f.origin.y * f.ahead.y)];
+  if (f.slant) for (let i = 0; i < 4; i++) {
+    u[i]! += f.slant[0] * d[i]!;
+    v[i]! += f.slant[1] * d[i]!;
+  }
   const out: number[] = [];
   for (const row of [u, v, d]) {
     if (!m) {
@@ -196,8 +204,8 @@ function viewRows(f: ViewFrame, m: readonly number[] | null): number[] {
   return out;
 }
 
-/** Works out which lines of the geometry can be seen. `cuts` are solid areas in the picture plane that hide everything behind them. */
-export function lookAt(solids: readonly Solid[], frame: ViewFrame, cuts: readonly Region[] = []): HiddenView {
+/** Works out which lines of the geometry can be seen. `cuts` are solid areas in the picture plane that hide everything behind them. Without `lines` only the depth picture is made. */
+export function lookAt(solids: readonly Solid[], frame: ViewFrame, cuts: readonly Region[] = [], lines = true): HiddenView {
   const { box, step, near, far } = frame;
   const w = Math.max(1, Math.ceil((box.maxX - box.minX) / step));
   const h = Math.max(1, Math.ceil((box.maxY - box.minY) / step));
@@ -284,7 +292,7 @@ export function lookAt(solids: readonly Solid[], frame: ViewFrame, cuts: readonl
       if (d > d1) d1 = d;
     }
     if (u1 < box.minX || u0 > box.maxX || v1 < box.minY || v0 > box.maxY || d1 < near || d0 > far) continue;
-    seen.push({ s, m });
+    if (!s.mute) seen.push({ s, m });
     const flipped = m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[1]! * (m[4]! * m[10]! - m[6]! * m[8]!) + m[2]! * (m[4]! * m[9]! - m[5]! * m[8]!) > 0;
     const idx = s.part.indices;
     for (let t = 0; t < idx.length; t += 3) {
@@ -348,6 +356,7 @@ export function lookAt(solids: readonly Solid[], frame: ViewFrame, cuts: readonl
   });
 
   const view: HiddenView = { frame, w, h, depth, face, a: pa, b: pb, c: pc, normal, tone, owner, strokes: [] };
+  if (!lines) return view;
   const raw: Seg[] = [];
   for (const { s, m } of seen) walk(view, s, m, raw);
   view.strokes = chain(tidy(raw, step), step);

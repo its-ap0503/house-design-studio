@@ -117,7 +117,9 @@ export function gather(ctx: HouseContext, chunks: readonly Chunk[], o: GatherOpt
       }
       if (!how) continue;
       for (const m of i.parts) {
-        solids.push({ part: m, matrix: i.matrix, tone: tone(i.materials[m.slot] ?? 'plastic-white'), owner: owner(i.entityId, i.cls), crease: CREASE[i.cls] ?? 20, outline: how === 'outline', most: how === 'outline' ? 1 : MOST[i.cls] });
+        // Curtains hang in folds; every fold as a line would turn them black.
+        const cloth = m.slot === 'curtain';
+        solids.push({ part: m, matrix: i.matrix, tone: tone(i.materials[m.slot] ?? 'plastic-white'), owner: owner(i.entityId, i.cls), crease: cloth ? 75 : (CREASE[i.cls] ?? 20), outline: how === 'outline', most: how === 'outline' || cloth ? 1 : MOST[i.cls] });
       }
     }
   }

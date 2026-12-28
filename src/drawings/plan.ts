@@ -383,6 +383,7 @@ function item(i: Item, tint: string | null): Prim[] {
   const plant = def?.group === 'Plants';
   const body: Fill = tint ? { color: tint, opacity: plant ? 0.86 : 1 } : { color: 'paper' };
   const own = itemSymbol(i).map((q): Prim => {
+    if (q.k === 'image') return q;
     const base = { ...q.pen, layer: hung ? 'ceiling' : plant ? 'planting' : 'furniture', weight: q.pen?.weight ?? 0.18, ...(hung ? { dash: [1, 0.8], color: 'soft' } : {}) } as Pen;
     if (q.k === 'path') return { ...q, pen: base, fill: q.closed && !hung ? (q.fill ?? body) : q.fill };
     if (q.k === 'arc') return { ...q, pen: base, fill: !hung && Math.abs(q.to - q.from) > 6.2 ? (q.fill ?? body) : q.fill };

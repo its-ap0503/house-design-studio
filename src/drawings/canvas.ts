@@ -1,6 +1,6 @@
 import { material } from '@/catalog/materials';
 import type { MaterialRef, Project, Vec2 } from '@/model/types';
-import type { Fill, HatchKind, Pen, Prim, Tone } from './prims';
+import type { Fill, HatchKind, Pen, Picture, Prim, Tone } from './prims';
 import type { Drawn } from './plan';
 import { tileOf } from './tiles';
 
@@ -38,6 +38,7 @@ export const LOOKS: Record<'colour' | 'colour-dark' | 'ink' | 'ink-dark' | 'blue
 const FONT = '"Plex Condensed", "Arial Narrow", sans-serif';
 
 type Op =
+  | { t: 'image'; p: Picture }
   | { t: 'shape'; path: Path2D; pen?: Pen; fill?: Fill }
   | { t: 'text'; p: Extract<Prim, { k: 'text' }> };
 
@@ -59,6 +60,10 @@ function compile(prims: readonly Prim[]): Op[] {
       ops.push({ t: 'text', p });
       continue;
     }
+    if (p.k === 'image') {
+      ops.push({ t: 'image', p });
+      continue;
+    }
     const last = ops.at(-1);
     const fill = p.k === 'line' ? undefined : p.fill;
     const joined = last?.t === 'shape' && !last.fill && !fill && p.pen && samePen(last.pen, p.pen) ? last : null;
@@ -75,6 +80,19 @@ function compile(prims: readonly Prim[]): Op[] {
   }
   compiled.set(prims, ops);
   return ops;
+}
+
+const pictures = new WeakMap<Picture, HTMLCanvasElement>();
+
+function pictureCanvas(p: Picture): HTMLCanvasElement {
+  let c = pictures.get(p);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = p.w;
+  c.height = p.h;
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.w, p.h), 0, 0);
+  pictures.set(p, c);
+  return c;
 }
 
 const hatches = new Map<string, HTMLCanvasElement>();
@@ -207,6 +225,16 @@ export class Painter {
         if (op.t === 'text') {
           this.text(op.p);
           this.enter();
+          continue;
+        }
+        if (op.t === 'image') {
+          const b = op.p.box;
+          g.save();
+          g.translate(b.minX, b.maxY);
+          g.scale(1, -1);
+          g.imageSmoothingQuality = 'high';
+          g.drawImage(pictureCanvas(op.p), 0, 0, b.maxX - b.minX, b.maxY - b.minY);
+          g.restore();
           continue;
         }
         if (op.fill) this.fill(op.path, op.fill);

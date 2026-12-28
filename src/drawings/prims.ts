@@ -42,7 +42,18 @@ export type Prim =
       bold?: boolean;
       /** Paper-coloured patch behind the text. */
       halo?: boolean;
-    };
+    }
+  | Picture;
+
+/** A tinted picture that lies under the lines, such as the colours and shadows of an elevation. */
+export interface Picture {
+  k: 'image';
+  box: { minX: number; minY: number; maxX: number; maxY: number };
+  w: number;
+  h: number;
+  /** Red, green, blue and opacity of every pixel, from the top left. */
+  data: Uint8Array;
+}
 
 const PEN: Pen = { layer: 'symbol', weight: 0.18 };
 
@@ -154,6 +165,11 @@ export function transformPrims(prims: readonly Prim[], at: Vec2, angle: number, 
       }
       case 'text':
         return { ...p, at: f(p.at) };
+      case 'image': {
+        // Pictures are only ever moved and scaled.
+        const [a, b] = [f({ x: p.box.minX, y: p.box.minY }), f({ x: p.box.maxX, y: p.box.maxY })];
+        return { ...p, box: { minX: a.x, minY: a.y, maxX: b.x, maxY: b.y } };
+      }
     }
   });
 }
@@ -175,6 +191,9 @@ export function primBounds(prims: readonly Prim[]): { minX: number; minY: number
     else if (p.k === 'arc') {
       eat(p.c.x - p.r, p.c.y - p.r);
       eat(p.c.x + p.r, p.c.y + p.r);
+    } else if (p.k === 'image') {
+      eat(p.box.minX, p.box.minY);
+      eat(p.box.maxX, p.box.maxY);
     }
   }
   return b;
