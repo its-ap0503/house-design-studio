@@ -4,7 +4,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Design, makeDesign } from '@/design/generate';
-import { encode } from '@/store/files';
+
+// The file code belongs to the window, of which it only looks for one thing while loading.
+Object.assign(globalThis, { window: {} });
+const { encode } = await import('@/store/files');
 
 const [folder = 'out/samples', ...ids] = process.argv.slice(2);
 const designs: Design[] = JSON.parse(readFileSync('src/data/designs.json', 'utf8'));
