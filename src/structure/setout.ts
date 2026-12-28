@@ -48,7 +48,8 @@ export function withoutAuto(project: Project): Project {
 }
 
 interface Draft {
-  columns: { plan: PlannedColumn; parts: Column[]; w: number; d: number }[];
+  /** `turned`: a steel column whose strong way runs along its wall instead of across. */
+  columns: { plan: PlannedColumn; parts: Column[]; w: number; d: number; turned?: boolean }[];
   beams: { beam: Beam; line: string; tried?: { width: number; depth: number; use: number }[] }[];
 }
 
@@ -80,6 +81,13 @@ function placed(ctx: HouseContext, c: PlannedColumn, w: number, d: number): { po
     p = mad(p, l.n, (wall?.off ?? 0) + (side * Math.max(0, size - thick)) / 2);
   }
   return { position: p, rotation: Math.round(deg(Math.atan2(main.d.y, main.d.x)) * 100) / 100 };
+}
+
+/** Gives all storeys of a column its size and place. */
+function resize(ctx: HouseContext, c: Draft['columns'][0]): void {
+  const at = c.turned ? placed(ctx, c.plan, c.d, c.w) : placed(ctx, c.plan, c.w, c.d);
+  if (c.turned) at.rotation = Math.round((at.rotation + 90) * 100) / 100;
+  for (const p of c.parts) Object.assign(p, at, { width: c.w, depth: c.d });
 }
 
 function draftFrame(ctx: HouseContext, plan: FramePlan): Draft {
@@ -201,7 +209,7 @@ function grow(ctx: HouseContext, d: Draft): boolean {
       if (c.parts[0]!.shape !== 'rect' || (c.w >= 0.75 && c.d >= 0.6)) continue;
       if (c.d >= 0.6 || (c.w < 0.75 && c.w <= c.d + 0.101)) c.w = step(c.w + 0.05, 0.05);
       else c.d = step(c.d + 0.05, 0.05);
-      for (const p of c.parts) Object.assign(p, placed(ctx, c.plan, c.w, c.d), { width: c.w, depth: c.d });
+      resize(ctx, c);
       more = true;
     }
   }
@@ -213,8 +221,10 @@ function grow(ctx: HouseContext, d: Draft): boolean {
     if (c.parts[0]!.shape === 'steel') {
       const list = STEEL_SECTIONS[code].columns;
       const next = list[list.findIndex((q) => q.depth === c.d && q.width === c.w) + 1];
-      if (!next) continue;
-      [c.w, c.d] = [next.width, next.depth];
+      // A rolled column is several times stronger one way than the other, so it is turned before it grows.
+      if (!c.turned && worst.worst.mx > worst.worst.my) c.turned = true;
+      else if (next) [c.w, c.d] = [next.width, next.depth];
+      else continue;
     } else {
       if (c.w >= 1.1 && c.d >= 0.6) continue;
       const big = worst.use > 1.5 ? 0.1 : 0.05;
@@ -223,7 +233,7 @@ function grow(ctx: HouseContext, d: Draft): boolean {
       if ((mx >= my && c.w < 2.2 * c.d) || c.d >= 0.6) c.w = step(c.w + big, 0.05);
       else c.d = step(c.d + big, 0.05);
     }
-    for (const p of c.parts) Object.assign(p, placed(ctx, c.plan, c.w, c.d), { width: c.w, depth: c.d });
+    resize(ctx, c);
     more = true;
   }
   return more;

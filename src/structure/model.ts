@@ -195,13 +195,25 @@ export function frameModel(house: HouseContext): FrameModel {
         m.onColumn.push(q.column);
       }
       if (!m.bars.length) continue;
-      if (b.shape === 'steel') {
-        // Steel beams that end on another beam are bolted to its web and turn freely there.
-        if (!m.onColumn[0] && held[0]) bars[m.bars[0]!]!.pinA = true;
-        if (!m.onColumn[m.onColumn.length - 1] && held[1]) bars[m.bars[m.bars.length - 1]!]!.pinB = true;
-      }
       members.push(m);
       beamsOn[floor]!.push(m);
+    }
+    // Steel beams that end on another beam are bolted to its web and turn freely there. Where no beam runs on past the spot, those in
+    // one line are joined stiffly, or all of them when none is: with every end free to turn, nothing would hold the spot up.
+    const wayOf = (m: Member): Vec2 => beamEnds(m.entity as Beam).d;
+    for (const m of beamsOn[floor]!) {
+      if ((m.entity as Beam).shape !== 'steel') continue;
+      for (const [end, i] of [[0, 0], [1, m.nodes.length - 1]] as const) {
+        if (m.onColumn[i] || !m.held[end]) continue;
+        const others = beamsOn[floor]!.filter((o) => o !== m && o.nodes.includes(m.nodes[i]!));
+        const through = others.some((o) => o.nodes[0] !== m.nodes[i] && o.nodes[o.nodes.length - 1] !== m.nodes[i]);
+        const meets = [m, ...others];
+        const inLine = (o: Member): boolean => meets.some((q) => q !== o && Math.abs(cross(wayOf(o), wayOf(q))) < 0.05);
+        if (!through && (inLine(m) || !meets.some(inLine))) continue;
+        const bar = bars[m.bars[end ? m.bars.length - 1 : 0]!]!;
+        if (end) bar.pinB = true;
+        else bar.pinA = true;
+      }
     }
   }
   return dropLoose({ nodes, bars, members, middles, heights, beamsOn, issues, planted });
