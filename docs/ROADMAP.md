@@ -20,7 +20,8 @@ shine, textures and roof heights, and open as normal, fully editable projects.
   and Arch B to D; PDF, DXF, SVG, PNG and printing; Blueprints screen with list, sheet and options.
 - Structure: one press sets out columns, beams, slabs and footings along the walls and makes each strong enough (IS, ACI or Eurocode, concrete or steel frame, 3D frame
   solver, earthquake and wind). Structure screen with strength colours, bending, movement, bars in 3D, every check in words, settings and quantities.
-  All 1,060 designs hold everywhere as concrete frames; as steel frames h316 and h244 need a beam or column larger than the list has.
+  Checked on 28 December: all 1,060 designs hold everywhere as concrete frames, and no beam is longer than 9 m between supports. Of 45 tried as steel frames two went over
+  (h316, h244); not tried again since the larger steel beam and the main beams under long dividing beams were added.
 - Structural sheets in the blueprints: notes, columns and footings, framing and slab bars of every floor with grid lines, schedules, typical details, bars to cut and bend with weights.
 - Insights: cost with rates that can be changed and a table for Excel, areas and plot limits, daylight, sun, warmth and air, sound, ease of use, vastu, electricity and sun
   power, water, carbon. Colours on the plan, findings in plain words, and changes made with one click that can be taken back.

@@ -206,6 +206,62 @@ function splitSlabs(ctx: HouseContext, lines: Line[], floor: Floor): void {
   }
 }
 
+/**
+ * A beam that divides a slab is drawn right across it, which in a house without inner bearing walls can be the whole house. Where it would run
+ * too far, a main beam goes across below it, under a wall if there is one near the middle, and that one gets the columns.
+ */
+function holdLong(lines: Line[], floor: Floor, maxSpan: number): void {
+  const mains = (l: Line): number[] => [...floor.main].flatMap(([m, spans]) => {
+    const x = m === l ? null : crossing(l, m);
+    return x && covers(spans, x.t, 0.3) ? [x.s] : [];
+  }).sort((a, b) => a - b);
+  const given = new Set<string>();
+  for (let round = 0; round < 12; round++) {
+    const long = [...floor.minor].flatMap(([l, spans]) => {
+      const held = mains(l);
+      return spans.flatMap(([a, b]) => {
+        const stops = [a, ...held.filter((s) => s > a + 0.3 && s < b - 0.3), b];
+        return stops.slice(1).map((to, i) => ({ l, from: stops[i]!, to, key: `${lines.indexOf(l)}:${stops[i]!.toFixed(1)}` }));
+      });
+    }).filter((q) => q.to - q.from > maxSpan * 1.5 && !given.has(q.key)).sort((p, q) => q.to - q.from - p.to + p.from)[0];
+    if (!long) return;
+    const { l, from, to } = long;
+    const L = to - from;
+    const parts = Math.ceil(L / (maxSpan * 1.2));
+    const ideal = Array.from({ length: parts - 1 }, (_, k) => from + (L * (k + 1)) / parts);
+    const d = l.n.x < -1e-6 || (Math.abs(l.n.x) <= 1e-6 && l.n.y < 0) ? { x: -l.n.x, y: -l.n.y } : l.n;
+    const n = perp(d);
+    const across = [
+      ...lines.flatMap((m) => {
+        const x = Math.abs(dot(m.d, l.d)) < 0.1 && m.runs.length ? crossing(l, m) : null;
+        return x && x.s > from + L * 0.2 && x.s < to - L * 0.2 ? [{ m, s: x.s }] : [];
+      }),
+      ...ideal.map((s) => ({ m: { d, n, c: dot(onLine(l, s), n), runs: [] } as Line, s })),
+    ];
+    let best: { m: Line; span: Span; cost: number } | null = null;
+    for (const { m, s } of across) {
+      const t = along(m, onLine(l, s));
+      const inside = clipLine(m, floor.area).find(([a, b]) => t > a && t < b);
+      if (!inside) continue;
+      const held = mains(m);
+      const span: Span = [Math.max(inside[0], ...held.filter((x) => x < t - 0.6)), Math.min(inside[1], ...held.filter((x) => x > t + 0.6))];
+      const wall = joinSpans(m.runs.filter((r) => r.level === floor.index - 1 || r.level === floor.index).map((r): Span => [Math.max(span[0], r.from), Math.min(span[1], r.to)]).filter(([a, b]) => b > a))
+        .reduce((q, [a, b]) => q + b - a, 0) / (span[1] - span[0]);
+      const cost = ((span[1] - span[0]) / maxSpan) * (1.6 - wall) + (1 - wall) * 2 + (Math.min(...ideal.map((q) => Math.abs(q - s))) / maxSpan) * 2.5;
+      if (!best || cost < best.cost) best = { m, span, cost };
+    }
+    if (!best) {
+      given.add(long.key);
+      continue;
+    }
+    if (!lines.includes(best.m)) lines.push(best.m);
+    floor.main.set(best.m, joinSpans([...(floor.main.get(best.m) ?? []), best.span], 0.3));
+    const rest = takeAway(floor.minor.get(best.m) ?? [], [best.span]).filter(([a, b]) => b - a > 0.6);
+    if (rest.length) floor.minor.set(best.m, rest);
+    else floor.minor.delete(best.m);
+  }
+}
+
 /** The best row of beams across a slab: `side` is the way the row runs, `length` how long each beam gets. */
 function rowOfBeams(floor: Floor, lines: Line[], face: Region, heart: Vec2, side: { d: Vec2; from: number; to: number }, length: number, reach: number): { lines: Line[]; cost: number } {
   const u = side.d;
@@ -320,6 +376,7 @@ export function planFrame(house: HouseContext, maxSpan: number, fixed: readonly 
   for (let f = 1; f <= n; f++) {
     const floor = mainSpans(ctx, lines, f, maxSpan);
     splitSlabs(ctx, lines, floor);
+    holdLong(lines, floor, maxSpan);
     floors.push(floor);
   }
   const columns: PlannedColumn[] = fixed.map((c) => ({ ...c, lines: lines.filter((l) => Math.abs(offLine(l, c.at)) < 0.3).sort(byWeight) }));
