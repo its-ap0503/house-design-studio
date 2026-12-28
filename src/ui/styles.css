@@ -627,3 +627,32 @@ table.cost em { font-style: normal; font-weight: 400; color: var(--ink-2); font-
 .pdf-page { display: grid; justify-items: center; gap: 6px; align-content: space-between; min-height: 110px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); padding: 8px; color: var(--ink-2); font-size: 12px; }
 .pdf-page:hover { border-color: var(--accent); }
 .pdf-page img { max-width: 100%; max-height: 150px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.licences { margin: 0; max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: 11.5px; line-height: 1.5; color: var(--ink-2); user-select: text; }
+
+/* First visit */
+.tour { position: fixed; inset: 0; z-index: 65; }
+.tour-hole { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgb(15 19 24 / 0.5); outline: 2px solid var(--accent); transition: left 0.22s, top 0.22s, width 0.22s, height 0.22s; }
+.tour-card { position: fixed; background: var(--raise); border-radius: 10px; box-shadow: var(--shadow); padding: 16px 18px 14px; }
+.tour-card h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+.tour-card p { margin: 0; line-height: 1.5; color: var(--ink-2); }
+.tour-card footer { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.tour-card footer .note { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
+
+/* Guide */
+.guide { display: grid; grid-template-columns: 190px 1fr; gap: 26px; height: min(62vh, 560px); }
+.guide nav { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; padding: 2px; }
+.guide nav .field { margin-bottom: 8px; }
+.guide nav button { text-align: left; border: 0; background: none; border-radius: 6px; padding: 7px 10px; color: var(--ink-2); font: inherit; }
+.guide nav button:hover { background: var(--sunk); }
+.guide nav button[aria-current='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.guide article { overflow-y: auto; padding-right: 10px; line-height: 1.55; user-select: text; }
+.guide article h2 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+.guide article section + section { margin-top: 24px; }
+.guide article h3 { font-size: 13.5px; font-weight: 600; margin: 16px 0 3px; }
+.guide article p, .guide article li { color: var(--ink-2); max-width: 62ch; }
+.guide article p { margin: 0; }
+.guide article ol { margin: 0; padding-left: 20px; }
+.guide article li { margin: 3px 0; }
+.guide article b { font-weight: 600; color: var(--ink); }
+.guide nav .field { padding-left: 9px; }

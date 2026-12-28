@@ -1,0 +1,57 @@
+# Packs the app on a real Windows machine, installs it there and uses it. Started by hand: Actions, Windows, Run workflow.
+name: Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist
+      - name: Install
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release -Filter '*Setup*.exe' | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\House Design Studio\House Design Studio.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; exit 1 }
+          "APP=$exe" >> $env:GITHUB_ENV
+          Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | ForEach-Object FullName
+      - name: Use the installed app
+        run: node tests/e2e/app.mjs "$APP"
+      - name: Clean pictures
+        shell: pwsh
+        run: |
+          $tool = "$env:LOCALAPPDATA\Programs\House Design Studio\resources\oidn\bin\oidnDenoise.exe"
+          & $tool --version; if ($LASTEXITCODE -ne 0) { & $tool --help | Select-Object -First 5 }
+      - name: Remove
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA\Programs\House Design Studio"
+          Start-Process (Get-ChildItem $folder -Filter 'Uninstall*.exe').FullName -ArgumentList '/S' -Wait
+          Start-Sleep 8
+          if (Test-Path "$folder\House Design Studio.exe") { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: test-results/app
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: release/*.exe
+          retention-days: 5
+          compression-level: 0

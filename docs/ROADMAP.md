@@ -33,6 +33,10 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Tracing: a PDF (page chosen by its picture, first guess 1:100) or a scan under the plan, true to size after two clicks. The whole house saved as a GLB model for Blender, SketchUp
   and others, with furniture, floors as groups and surfaces as textures (checked with the Khronos validator: no errors).
 - Files: designs that have a file are saved to it every few minutes (Settings), all others are kept as a recovery copy; recent files on the start page and in the menu.
+- First visit: six cards point at the parts of the drawing board. Guide (F1) with eleven topics and a search, in `src/ui/guide.ts`. App and file icons (`npm run icons`), licences of all
+  open source parts (`npm run licences`, shown under About).
+- Installer and portable version (`npm run dist`, `electron-builder.mjs`): for one person, no administrator needed, opens `.house` files, denoiser included, not signed. The app cannot look up
+  any name on the internet. `tests/e2e/app.mjs` uses the real app from start to end.
 - WebGPU version of the path tracer. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
 - Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use.
 
@@ -51,15 +55,14 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Films have only been made without a graphics card so far. Try 1080 and 4K, quick and photo, on the RTX 4050, and note how long they take.
 - Traced films in which time passes load the whole house again for every frame. Exchanging only sky and lamps would save a second or more each.
 - Try the graphics card version on the RTX 4050 (`npm run test:pictures`), and see how large a strip it takes.
-- Denoiser: Intel Open Image Denoise from `vendor/oidn` to be bundled as an extra resource; the built-in filter is the fallback.
 
 ## Then: finish
 
-App icon, electron-builder configuration (installer and
-portable), first-run tour, user guide, third-party licences, end-to-end tests of the packaged app, installer copied to the owner's PC.
+Try the installer on Windows (GitHub Actions, *Windows*), then copy it to the owner's PC.
 
 ## Small things noted
 
+- The denoiser needs Microsoft's Visual C++ runtime. Most PCs have it; without it the app falls back to its own filter and does not say so yet.
 - Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts);
   no way yet to move a view on its sheet.
 - Structure: beams in one line may still have different depths, and columns can stand a hand's breadth out of line with each other; evening both out would make building easier.

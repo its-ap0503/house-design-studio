@@ -110,7 +110,8 @@ export const COMMANDS: Command[] = [
   { id: 'w-insights', label: 'Insights', group: 'Go to', keys: 'Ctrl+5', run: () => goTo('insights') },
 
   { id: 'search', label: 'Find a command or a piece', group: 'Help', keys: 'Ctrl+K', run: () => openDialog('search') },
-  { id: 'keys', label: 'Keyboard shortcuts', group: 'Help', keys: 'F1', also: ['?', 'Shift+?'], run: () => openDialog('shortcuts') },
+  { id: 'guide', label: 'Guide', group: 'Help', keys: 'F1', run: () => openDialog('guide'), words: 'help manual how to learn tour' },
+  { id: 'keys', label: 'Keyboard shortcuts', group: 'Help', keys: '?', also: ['Shift+?'], run: () => openDialog('shortcuts') },
   { id: 'about', label: 'About', group: 'Help', run: () => openDialog('about') },
 ];
 

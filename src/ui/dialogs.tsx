@@ -18,6 +18,7 @@ import { message, restore, save } from '@/store/files';
 import { type Theme, closeDialog, edit, getState, setPlan, setPrefs, setState, setTool, setView, toast, undo, useStore } from '@/store/store';
 import { liveIfAny } from '@/view3d/live';
 import { COMMANDS, type Command } from './commands';
+import { Guide } from './Guide';
 import { Button, Dialog, Num, Row, Section, Seg, Select, Slider, Toggle } from './kit';
 import { itemPicture, openingPicture, swatchStyle } from './pictures';
 import { Mark } from './TitleBar';
@@ -227,6 +228,12 @@ function Shortcuts() {
 }
 
 function About() {
+  const [licences, setLicences] = useState<string | null>(null);
+  if (licences !== null) return (
+    <Dialog title="Open source parts" width={760} onClose={closeDialog} footer={<Button onClick={() => setLicences(null)}>Back</Button>}>
+      <pre className="licences">{licences}</pre>
+    </Dialog>
+  );
   return (
     <Dialog title={`About ${APP_NAME}`} width={440} onClose={closeDialog} footer={<Button kind="primary" onClick={closeDialog}>Close</Button>}>
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 14 }}>
@@ -235,7 +242,7 @@ function About() {
       </div>
       <p className="note">Everything runs on this computer. Designs are kept in the files you save and are never sent anywhere.</p>
       <p className="note" style={{ marginTop: 8 }}>Structural sizes, costs and code checks are estimates for early design. A licensed engineer has to confirm them before building.</p>
-      <p className="note" style={{ marginTop: 8 }}>Built with open source software, including Electron, React, three.js, Intel Open Image Denoise and IBM Plex. Their licences come with the app.</p>
+      <p className="note" style={{ marginTop: 8 }}>Built with open source software, including Electron, React, three.js, Intel Open Image Denoise and IBM Plex. <button type="button" className="link" onClick={() => void fetch('licences.txt').then((r) => r.text()).then(setLicences)}>Read their licences</button></p>
     </Dialog>
   );
 }
@@ -295,7 +302,10 @@ function Finder() {
     return out.slice(0, 60);
   }, [query]);
   useEffect(() => setAt(0), [query]);
-  useEffect(() => list.current?.children[at]?.scrollIntoView({ block: 'nearest' }), [at]);
+  useEffect(() => {
+    // Newer browsers return a promise here, which React would take for a clean-up function.
+    void list.current?.children[at]?.scrollIntoView({ block: 'nearest' });
+  }, [at]);
   const go = (f: Found | undefined): void => {
     if (!f) return;
     closeDialog();
@@ -382,6 +392,7 @@ export function Dialogs() {
     case 'plan-image': return <PlanImage />;
     case 'settings': return <SettingsDialog />;
     case 'shortcuts': return <Shortcuts />;
+    case 'guide': return <Guide />;
     case 'about': return <About />;
     case 'recover': return <Recover files={d.data as RecoveryFile[]} />;
     case 'search': return <Finder />;

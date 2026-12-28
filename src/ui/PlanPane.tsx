@@ -63,7 +63,7 @@ export function PlanPane() {
         <div className="start-hint">
           <b>Start with a room</b>
           <p>Press B, then drag on the plan to draw one with its walls. Doors, windows and furniture are in the panel on the left.</p>
-          <div><button type="button" className="btn primary" onClick={() => setState({ tool: { id: 'room' } })}>Draw a room</button><button type="button" className="btn" onClick={() => setState({ dialog: { id: 'plan-image' } })}>Trace a plan image</button></div>
+          <div><button type="button" className="btn primary" onClick={() => setState({ tool: { id: 'room' } })}>Draw a room</button><button type="button" className="btn" onClick={() => setState({ dialog: { id: 'plan-image' } })}>Trace a plan</button></div>
         </div>
       )}
       {menu}

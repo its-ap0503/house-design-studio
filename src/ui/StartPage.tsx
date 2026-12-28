@@ -20,7 +20,7 @@ export function StartPage() {
       <aside className="start-side">
         {working && <button type="button" className="btn primary wide" onClick={() => goTo('design')}>Back to {working}</button>}
         <button type="button" className="start-do" onClick={blank}><FilePlus2 size={20} strokeWidth={1.6} /><span><b>Empty plot</b>Draw a house from scratch</span></button>
-        <button type="button" className="start-do" onClick={() => guard(() => { openProject(createProject(), null); openDialog('plan-image'); })}><ImageUp size={20} strokeWidth={1.6} /><span><b>Trace a plan</b>Start from a scan or a photo</span></button>
+        <button type="button" className="start-do" onClick={() => guard(() => { openProject(createProject(), null); openDialog('plan-image'); })}><ImageUp size={20} strokeWidth={1.6} /><span><b>Trace a plan</b>Start from a PDF, a scan or a photo</span></button>
         <button type="button" className="start-do" onClick={() => void openFile()}><FolderOpen size={20} strokeWidth={1.6} /><span><b>Open a design</b>A .house file on this computer</span></button>
         {isDesktop && recent.length > 0 && (
           <>

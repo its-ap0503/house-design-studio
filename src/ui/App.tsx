@@ -14,6 +14,7 @@ import { Insights } from './insights/Insights';
 import { StatusBar } from './StatusBar';
 import { Structure } from './structure/Structure';
 import { TitleBar } from './TitleBar';
+import { Tour } from './Tour';
 import { ViewPane } from './ViewPane';
 
 /** Keeps a fault in one part of the window from taking the whole app down. */
@@ -112,6 +113,7 @@ export function App() {
         {workspace === 'start' ? <StartPage /> : workspace === 'design' ? <Bench /> : workspace === 'structure' ? <Structure /> : workspace === 'blueprints' ? <Blueprints /> : workspace === 'insights' ? <Insights /> : <Render />}
       </Guard>
       <Dialogs />
+      <Tour />
       <Toasts />
       {busy && <div className="busy"><div role="status"><span className="spin" />{busy}</div></div>}
       <Tips />

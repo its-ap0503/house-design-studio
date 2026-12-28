@@ -2,6 +2,7 @@
  * Fetches and builds what the app and `scripts/pictures-all.mjs` need, all inside this folder: Electron, the command
  * line renderer and Intel's denoiser. On Windows a portable compiler (Zig) is used, so nothing has to be installed.
  *   node scripts/tools.mjs
+ * With --installer on Linux it fetches the denoiser for Windows as well, which goes into the installer.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -14,9 +15,8 @@ const windows = process.platform === 'win32';
 const system = (name) => (windows ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', `${name}.exe`) : name);
 
 const ZIG = { url: 'https://files.pythonhosted.org/packages/c8/6c/2013114fa780f0cf490cdc98bdd5bf7dce706a5dbd86e50ec4132cf7d4b1/ziglang-0.17.1-py3-none-win_amd64.whl', sha256: '69c3dfc3aff6a297ec4017aa904782c0e450eb988982d7f675d83edce27526fb' };
-const OIDN = windows
-  ? { url: 'https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x64.windows.zip', sha256: 'f11f91bc072a5e3a564515724cb72ab8fcfbc445c84a84c197ff9b16cc01396f' }
-  : { url: 'https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x86_64.linux.tar.gz' };
+const OIDN_WINDOWS = { url: 'https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x64.windows.zip', sha256: 'f11f91bc072a5e3a564515724cb72ab8fcfbc445c84a84c197ff9b16cc01396f' };
+const OIDN = windows ? OIDN_WINDOWS : { url: 'https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x86_64.linux.tar.gz' };
 
 const sum = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const run = (cmd, args) => new Promise((done) => spawn(cmd, args, { stdio: ['ignore', 'ignore', 'inherit'] }).on('error', () => done(1)).on('exit', (code) => done(code ?? 1)));
@@ -66,14 +66,15 @@ async function electron() {
   rmSync(file);
 }
 
-async function denoiser() {
-  if (existsSync(join('vendor', 'oidn', 'bin'))) return;
-  const file = join('vendor', OIDN.url.split('/').pop());
-  await fetchFile(OIDN, file);
-  const tmp = join('vendor', 'oidn-unpacked');
+async function denoiser(source, name) {
+  if (existsSync(join('vendor', name, 'bin'))) return;
+  const file = join('vendor', source.url.split('/').pop());
+  await fetchFile(source, file);
+  const tmp = join('vendor', `${name}-unpacked`);
   rmSync(tmp, { recursive: true, force: true });
-  unpack(file, tmp);
-  renameSync(join(tmp, readdirSync(tmp)[0]), join('vendor', 'oidn'));
+  if (!windows && file.endsWith('.zip')) execFileSync('unzip', ['-q', file, '-d', tmp], { stdio: 'inherit' });
+  else unpack(file, tmp);
+  renameSync(join(tmp, readdirSync(tmp)[0]), join('vendor', name));
   rmSync(tmp, { recursive: true });
   rmSync(file);
 }
@@ -97,6 +98,9 @@ async function renderer() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync('vendor', { recursive: true });
-  await Promise.all([electron(), denoiser(), renderer()]);
-  console.log('Ready: Electron,', RENDERER, 'and vendor/oidn');
+  if (process.argv.includes('--installer')) await denoiser(OIDN_WINDOWS, windows ? 'oidn' : 'oidn-windows');
+  else {
+    await Promise.all([electron(), denoiser(OIDN, 'oidn'), renderer()]);
+    console.log('Ready: Electron,', RENDERER, 'and vendor/oidn');
+  }
 }

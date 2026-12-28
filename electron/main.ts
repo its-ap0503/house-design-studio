@@ -15,6 +15,12 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 // Keeps the 3D view alive on machines with no usable graphics driver.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
+// The app works without the internet. These keep the browser inside it from looking for updates of its own.
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('no-pings');
+// It asks for a spelling dictionary before the app can switch that off, so no name on the internet can be looked up at all.
+if (!DEV) app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
 if (process.env.HDS_USER_DATA) app.setPath('userData', process.env.HDS_USER_DATA);
 if (process.env.HDS_NO_GPU) app.disableHardwareAcceleration();
 
@@ -333,7 +339,11 @@ else {
     app.setAppUserModelId('in.housedesign.studio');
     Menu.setApplicationMenu(null);
     session.defaultSession.setPermissionRequestHandler((_wc, what, done) => done(what === 'clipboard-sanitized-write'));
-    if (!DEV) serve();
+    if (!DEV) {
+      session.defaultSession.setSpellCheckerEnabled(false);
+      session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, done) => done({ cancel: true }));
+      serve();
+    }
     handlers();
     createWindow();
     const p = fromArgs(process.argv);
