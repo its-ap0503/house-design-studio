@@ -53,15 +53,25 @@ function useTheme(): void {
 
 const MODES: { value: ViewMode; label: string; tip: string }[] = [{ value: 'plan', label: 'Plan', tip: 'Plan only (1)' }, { value: 'split', label: 'Both', tip: 'Plan and 3D (2)' }, { value: '3d', label: '3D', tip: '3D only (3)' }];
 
-/** Plan and 3D side by side, with the divider between them. */
+/** Below this width two views side by side would both be slits, so they go one above the other. */
+const NARROW = 600;
+
+/** Plan and 3D together, with the divider between them. */
 export function Stage() {
   const mode = useStore((s) => s.viewMode);
   const split = useStore((s) => s.prefs.split);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [tall, setTall] = useState(false);
+  useEffect(() => {
+    if (!box) return undefined;
+    const watch = new ResizeObserver(() => setTall(box.clientWidth < NARROW));
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [box]);
   return (
-    <div className="stage" ref={setBox}>
+    <div className="stage" ref={setBox} style={{ flexDirection: tall ? 'column' : 'row' }}>
       {mode !== '3d' && <div className="pane" style={{ flex: mode === 'split' ? `0 0 ${split * 100}%` : 1 }}><Guard what="The plan"><PlanPane /></Guard></div>}
-      {mode === 'split' && <Grip onMove={(_dx, x) => { const b = box!.getBoundingClientRect(); setPrefs({ split: Math.min(0.8, Math.max(0.2, (x - b.left) / b.width)) }); }} />}
+      {mode === 'split' && <Grip across={tall} onMove={(_delta, at) => { const b = box!.getBoundingClientRect(); setPrefs({ split: Math.min(0.8, Math.max(0.2, tall ? (at - b.top) / b.height : (at - b.left) / b.width)) }); }} />}
       {mode !== 'plan' && <div className="pane" style={{ flex: 1 }}><Guard what="The 3D view"><ViewPane /></Guard></div>}
       <div className="float mode-switch"><Seg value={mode} options={MODES} onChange={(viewMode) => setState({ viewMode })} /></div>
       <PickerPanel />

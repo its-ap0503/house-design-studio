@@ -325,18 +325,19 @@ export function Tips() {
 }
 
 /** Drags a divider between two panels. */
-export function Grip({ onMove, onEnd }: { onMove: (dx: number, clientX: number) => void; onEnd?: () => void }) {
+export function Grip({ onMove, onEnd, across }: { onMove: (delta: number, at: number) => void; onEnd?: () => void; across?: boolean }) {
   const [on, setOn] = useState(false);
   return (
     <div
-      className={`grip ${on ? 'on' : ''}`}
+      className={`grip ${across ? 'across' : ''} ${on ? 'on' : ''}`}
       onPointerDown={(e) => {
         e.preventDefault();
         const el = e.currentTarget;
         el.setPointerCapture(e.pointerId);
-        let x = e.clientX;
+        const place = (p: { clientX: number; clientY: number }): number => (across ? p.clientY : p.clientX);
+        let last = place(e);
         setOn(true);
-        const move = (m: PointerEvent) => { onMove(m.clientX - x, m.clientX); x = m.clientX; };
+        const move = (m: PointerEvent) => { onMove(place(m) - last, place(m)); last = place(m); };
         const up = () => { setOn(false); el.removeEventListener('pointermove', move); onEnd?.(); };
         el.addEventListener('pointermove', move);
         el.addEventListener('pointerup', up, { once: true });

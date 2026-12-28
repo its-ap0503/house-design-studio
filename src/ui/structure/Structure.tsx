@@ -177,22 +177,24 @@ function FrameStage({ found, picked, look, setLook }: { found: Found | null; pic
   return (
     <main className="stage" style={{ overflow: 'hidden' }}>
       <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label="The frame in 3D" />
-      <div className="float" style={{ top: 12, left: 12 }}><Seg value={look.mode} options={MODES} onChange={(mode) => setLook({ mode })} /></div>
-      <div className="float" style={{ top: 12, right: 12 }}>
-        <button type="button" className="btn small" style={{ border: 0, background: 'none' }} onClick={(e) => open(e, floors.map((f) => ({ label: f.label, checked: (look.floor ?? -1) === f.value, run: () => setLook({ floor: f.value < 0 ? null : f.value }) })))}>{floors.find((f) => f.value === (look.floor ?? -1))?.label ?? 'Whole house'}<ChevronDown size={13} /></button>
-        <span className="sep" />
-        <IconButton small icon={<BrickWall size={15} />} label={look.walls ? 'Hide the walls' : 'Show the walls'} active={look.walls} onClick={() => setLook({ walls: !look.walls })} />
-        <IconButton small icon={<Layers2 size={15} />} label={look.slabs ? 'Hide the slabs' : 'Show the slabs'} active={look.slabs} onClick={() => setLook({ slabs: !look.slabs })} />
-        <IconButton small icon={<Tag size={15} />} label={look.names ? 'Hide the names' : 'Show the names'} active={look.names} onClick={() => setLook({ names: !look.names })} />
-      </div>
-      {look.mode === 'movement' && there && (
-        <div className="float moves" style={{ top: 56, left: 12 }}>
-          <Seg value={look.push} onChange={(push: Push) => setLook({ push })} options={[{ value: 'usual', label: 'Every day' }, ...(found!.result.quake ? [{ value: 'quakeX' as const, label: 'Earthquake, left to right' }, { value: 'quakeY' as const, label: 'Earthquake, front to back' }] : [])]} />
+      <div className="top-bars">
+        <div className="float still"><Seg value={look.mode} options={MODES} onChange={(mode) => setLook({ mode })} /></div>
+        <div className="float still">
+          <button type="button" className="btn small" style={{ border: 0, background: 'none' }} onClick={(e) => open(e, floors.map((f) => ({ label: f.label, checked: (look.floor ?? -1) === f.value, run: () => setLook({ floor: f.value < 0 ? null : f.value }) })))}>{floors.find((f) => f.value === (look.floor ?? -1))?.label ?? 'Whole house'}<ChevronDown size={13} /></button>
           <span className="sep" />
-          <Slider label="How large the movement is drawn" min={0.25} max={3} step={0.05} value={look.grow} show={(v) => `${Math.round(v * 100)} %`} onChange={(grow) => setLook({ grow })} />
-          {look.push !== 'usual' && <IconButton small icon={look.swing ? <Pause size={14} /> : <Play size={14} />} label={look.swing ? 'Hold still' : 'Let it sway'} onClick={() => setLook({ swing: !look.swing })} />}
+          <IconButton small icon={<BrickWall size={15} />} label={look.walls ? 'Hide the walls' : 'Show the walls'} active={look.walls} onClick={() => setLook({ walls: !look.walls })} />
+          <IconButton small icon={<Layers2 size={15} />} label={look.slabs ? 'Hide the slabs' : 'Show the slabs'} active={look.slabs} onClick={() => setLook({ slabs: !look.slabs })} />
+          <IconButton small icon={<Tag size={15} />} label={look.names ? 'Hide the names' : 'Show the names'} active={look.names} onClick={() => setLook({ names: !look.names })} />
         </div>
-      )}
+        {look.mode === 'movement' && there && (
+          <div className="float still moves">
+            <Seg value={look.push} onChange={(push: Push) => setLook({ push })} options={[{ value: 'usual', label: 'Every day' }, ...(found!.result.quake ? [{ value: 'quakeX' as const, label: 'Earthquake, left to right' }, { value: 'quakeY' as const, label: 'Earthquake, front to back' }] : [])]} />
+            <span className="sep" />
+            <Slider label="How large the movement is drawn" min={0.25} max={3} step={0.05} value={look.grow} show={(v) => `${Math.round(v * 100)} %`} onChange={(grow) => setLook({ grow })} />
+            {look.push !== 'usual' && <IconButton small icon={look.swing ? <Pause size={14} /> : <Play size={14} />} label={look.swing ? 'Hold still' : 'Let it sway'} onClick={() => setLook({ swing: !look.swing })} />}
+          </div>
+        )}
+      </div>
       <div className="float" style={{ left: 12, bottom: 12 }}>
         <IconButton small icon={<Box size={15} />} label="From the corner" onClick={() => view.view('corner')} />
         <button type="button" className="btn small flat" onClick={() => view.view('top')}>Top</button>

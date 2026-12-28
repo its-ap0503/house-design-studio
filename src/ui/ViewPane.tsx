@@ -202,13 +202,15 @@ export function ViewPane() {
 
   return (
     <div ref={host} style={{ position: 'absolute', inset: 0, background: 'var(--desk)' }} onPointerDown={() => { panes.last = 'scene'; }} onPointerEnter={() => { panes.last = 'scene'; }}>
-      <div className="float view-mode" style={{ left: 10, top: 10 }}>
-        <Seg value={view.mode} onChange={setMode} options={[{ value: 'house', label: <><House size={15} /> House</>, tip: 'The whole house' }, { value: 'floor', label: <><Layers2 size={15} /> Floor</>, tip: 'Lift off what is above this floor' }, { value: 'walk', label: <><Footprints size={15} /> Walk</>, tip: 'Walk through at eye level' }]} />
-      </div>
-      <div className="float" style={{ right: 10, top: 10 }}>
-        <button type="button" className="icon" style={{ width: 'auto', padding: '0 9px', gap: 7 }} onClick={() => setSunOpen(!sunOpen)} aria-expanded={sunOpen} data-tip="Sun, sky and lamps"><Sun size={16} /> {formatHour(sun.hour)}</button>
-        <IconButton icon={<Camera size={16} />} label="Views" onClick={(e) => open(e, views())} />
-        <IconButton icon={<Maximize size={15} />} label="Show everything" keys="F" onClick={() => { panes.last = 'scene'; setState({ selection: [] }); fitActive(); }} />
+      <div className="top-bars">
+        <div className="float still view-mode">
+          <Seg value={view.mode} onChange={setMode} options={[{ value: 'house', label: <><House size={15} /> House</>, tip: 'The whole house' }, { value: 'floor', label: <><Layers2 size={15} /> Floor</>, tip: 'Lift off what is above this floor' }, { value: 'walk', label: <><Footprints size={15} /> Walk</>, tip: 'Walk through at eye level' }]} />
+        </div>
+        <div className="float still">
+          <button type="button" className="icon" style={{ width: 'auto', padding: '0 9px', gap: 7 }} onClick={() => setSunOpen(!sunOpen)} aria-expanded={sunOpen} data-tip="Sun, sky and lamps"><Sun size={16} /> {formatHour(sun.hour)}</button>
+          <IconButton icon={<Camera size={16} />} label="Views" onClick={(e) => open(e, views())} />
+          <IconButton icon={<Maximize size={15} />} label="Show everything" keys="F" onClick={() => { panes.last = 'scene'; setState({ selection: [] }); fitActive(); }} />
+        </div>
       </div>
       {sunOpen && (
         <div className="float" style={{ right: 10, top: 52, width: 290, flexDirection: 'column', alignItems: 'stretch', padding: '10px 13px', gap: 6 }}>

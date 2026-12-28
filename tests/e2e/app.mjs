@@ -112,6 +112,20 @@ try {
   await until('the blueprints are saved as PDF', () => made('.pdf').length === 1, 120);
   must(readFileSync(join(files, made('.pdf')[0])).subarray(0, 5).toString() === '%PDF-', 'the PDF is one');
 
+  // Back from another page, in a window of another size: the plan was once left black there.
+  await page.keyboard.press('Control+1');
+  await page.waitForTimeout(2500);
+  for (const [width, height] of [[1040, 700], [1440, 900]]) {
+    await first.app.evaluate(({ BrowserWindow }, size) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setSize(...size); }, [width, height]);
+    await page.waitForTimeout(2000);
+    must(await page.evaluate(() => {
+      const t = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d');
+      t.drawImage(document.querySelector('.pane canvas'), 0, 0, 8, 8);
+      return t.getImageData(0, 0, 8, 8).data.some((v, i) => i % 4 < 3 && v > 60);
+    }), `the plan is drawn in a window ${width} wide`);
+    await shot(`window-${width}`);
+  }
+
   await first.app.evaluate(({ dialog }, pdf) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] }); }, join(files, made('.pdf')[0]));
   await page.keyboard.press('Control+k');
   await page.keyboard.type('trace');

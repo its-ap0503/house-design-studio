@@ -77,7 +77,7 @@ export function Gallery() {
           <label className="field find-text"><Search size={15} /><input type="search" aria-label="Search designs" placeholder="Search: brick 3 bed courtyard" value={wish.text} onChange={(e) => set({ text: e.target.value })} /></label>
           <button type="button" className="btn" disabled={!list.length} onClick={() => show(list[Math.floor(Math.random() * list.length)]!.id)}><Dices size={16} />Surprise me</button>
         </div>
-        <div className="find-line">
+        <div className="find-line wraps">
           <Seg value={wish.tier} onChange={(tier) => set({ tier })} options={[{ value: 'all', label: 'All' }, ...(['modest', 'medium', 'luxury'] as const).map((t) => ({ value: t, label: <>{TIER_LABELS[t]} <small>{count(totals[t])}</small></> }))]} />
           <Select label="Bedrooms" value={String(wish.beds)} onChange={(v) => set({ beds: Number(v) })} options={[['0', 'Any bedrooms'], ['1', '1 bedroom'], ['2', '2 bedrooms'], ['3', '3 bedrooms'], ['4', '4 bedrooms'], ['5', '5 or more']]} />
           <Select label="Floors" value={String(wish.floors)} onChange={(v) => set({ floors: Number(v) })} options={[['0', 'Any floors'], ['1', '1 floor'], ['2', '2 floors'], ['3', '3 or more']]} />

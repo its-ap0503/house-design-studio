@@ -29,6 +29,8 @@ export class PlanEditor {
   private tool: PlanTool;
   private raf = 0;
   private stale = { base: true, over: true };
+  /** The view that showed the whole plan, to know whether it was moved since. */
+  private whole: { scale: number; cx: number; cy: number } | null = null;
   private parts: Drawn[] = [];
   private partsKey: unknown[] = [];
   private pointer: { e: Pt; down: boolean } | null = null;
@@ -201,6 +203,7 @@ export class PlanEditor {
     v.cx = (b.minX + b.maxX) / 2;
     v.cy = (b.minY + b.maxY) / 2;
     this.fitted = s.fitRequest;
+    this.whole = box ? null : { ...v };
     this.redraw();
   }
 
@@ -240,7 +243,12 @@ export class PlanEditor {
       c.width = Math.round(v.w * ratio);
       c.height = Math.round(v.h * ratio);
     }
-    if (this.fitted !== getState().fitRequest) this.fit();
+    // Someone who sees the whole plan goes on seeing all of it. A place they zoomed to stays where it is.
+    const seen = this.whole;
+    const all = seen?.scale === v.scale && seen.cx === v.cx && seen.cy === v.cy;
+    if (all || this.fitted !== getState().fitRequest) this.fit();
+    // A canvas is wiped when its size changes, and has to be drawn before the next frame or it flashes black.
+    this.stale = { base: true, over: true };
     this.paint();
   }
 

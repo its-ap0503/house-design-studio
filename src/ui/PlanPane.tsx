@@ -16,7 +16,7 @@ export function LevelTabs() {
   const add = (): void => newLevel('walls', levels.at(-1)!.id);
   const now = levels.find((l) => l.id === levelId);
   return (
-    <div className="float levels" style={{ left: 10, top: 10 }}>
+    <div className="float still levels">
       <div className="seg" role="group" aria-label="Floor">
         {levels.map((l) => <button key={l.id} type="button" aria-pressed={l.id === levelId} onClick={() => go(l.id)}>{l.name}</button>)}
       </div>
@@ -48,11 +48,13 @@ export function PlanPane() {
   return (
     <>
       <div ref={host} style={{ position: 'absolute', inset: 0 }} onPointerDown={() => { panes.last = 'plan'; }} onPointerEnter={() => { panes.last = 'plan'; }} />
-      <LevelTabs />
-      <div className="float" style={{ right: 10, top: 10 }}>
-        <Seg value={plan.look} onChange={(look) => setPlan({ look })} options={[{ value: 'colour', label: 'Colour' }, { value: 'ink', label: 'Drawing' }, { value: 'blueprint', label: 'Blueprint' }]} />
-        <span className="sep" />
-        <IconButton small icon={<Eye size={15} />} label="Show on the plan" onClick={(e) => open(e, [{ heading: 'Show on the plan' }, ...SHOW.map(([k, label]) => ({ label, checked: Boolean(plan[k]), icon: <span style={{ width: 15 }}>{plan[k] ? <Check size={15} /> : null}</span>, run: () => setPlan({ [k]: !plan[k] }) }))])} />
+      <div className="top-bars">
+        <LevelTabs />
+        <div className="float still">
+          <Seg value={plan.look} onChange={(look) => setPlan({ look })} options={[{ value: 'colour', label: 'Colour' }, { value: 'ink', label: 'Drawing' }, { value: 'blueprint', label: 'Blueprint' }]} />
+          <span className="sep" />
+          <IconButton small icon={<Eye size={15} />} label="Show on the plan" onClick={(e) => open(e, [{ heading: 'Show on the plan' }, ...SHOW.map(([k, label]) => ({ label, checked: Boolean(plan[k]), icon: <span style={{ width: 15 }}>{plan[k] ? <Check size={15} /> : null}</span>, run: () => setPlan({ [k]: !plan[k] }) }))])} />
+        </div>
       </div>
       <div className="float" style={{ left: 10, bottom: 10 }}>
         <IconButton small icon={<Minus size={15} />} label="Zoom out" onClick={() => panes.plan?.zoomBy(1 / 1.3)} />
