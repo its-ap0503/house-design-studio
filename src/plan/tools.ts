@@ -91,6 +91,7 @@ abstract class RunTool extends Base {
   /** Points needed before the run ends by itself. */
   protected limit = Infinity;
   protected closable = true;
+  private ending = false;
 
   protected abstract segment(a: Vec2, b: Vec2): void;
   protected abstract finish(closed: boolean): void;
@@ -114,16 +115,18 @@ abstract class RunTool extends Base {
     const closes = this.closable && this.pts.length > 2 && first !== undefined && dist(first, p) < 0.03;
     if (from) this.segment(from, p);
     this.typed.clear();
-    if (closes) {
-      this.finish(true);
-      this.reset();
-      return;
-    }
+    if (closes) return this.end(true);
     this.pts.push(p);
-    if (this.pts.length >= this.limit) {
-      this.finish(false);
-      this.reset();
-    }
+    if (this.pts.length >= this.limit) this.end(false);
+  }
+
+  /** Hands the points over once. Finishing often switches to another tool, which cancels this one on the way. */
+  private end(closed: boolean): void {
+    if (this.ending) return;
+    this.ending = true;
+    this.finish(closed);
+    this.ending = false;
+    this.reset();
   }
 
   double(): void {
@@ -131,8 +134,8 @@ abstract class RunTool extends Base {
   }
 
   protected commit(): void {
-    if (this.pts.length > 1) this.finish(false);
-    this.reset();
+    if (this.pts.length > 1) this.end(false);
+    else this.reset();
   }
 
   protected reset(): void {
@@ -163,7 +166,7 @@ abstract class RunTool extends Base {
   }
 
   cancel(): boolean {
-    if (!this.pts.length) return false;
+    if (!this.pts.length || this.ending) return false;
     this.commit();
     return true;
   }

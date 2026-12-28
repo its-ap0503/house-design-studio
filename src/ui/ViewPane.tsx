@@ -217,7 +217,7 @@ export function ViewPane() {
         <span className="sep" />
         <IconButton small icon={<Trash2 size={15} />} label="Delete" keys="Del" onClick={removeSelected} />
       </div>
-      {view.mode === 'walk' && <div className="badge" style={{ left: '50%', bottom: 16, transform: 'translateX(-50%)' }}>W A S D to walk, drag to look, double-click to go there</div>}
+      {view.mode === 'walk' && <div className="badge" style={{ left: 10, top: 56 }}>W A S D to walk, drag to look, double-click to go there</div>}
       {view.refine && status.stage !== 'idle' && status.stage !== 'done' && (
         <div className="photo-state">
           <span>{status.stage === 'light' ? 'Working out the light' : 'Refining the picture'}</span>

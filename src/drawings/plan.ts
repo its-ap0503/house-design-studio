@@ -122,7 +122,7 @@ function openings(w: WallGeom): Drawn[] {
       return { id: o.id, what: 'opening' as const, prims: transformPrims([{ k: 'path', closed: true, pts: orientedRect({ x: 0, y: 0 }, o.width, t * 0.55, 0), pen: p }], at, angleOf(w.dir)) };
     }
     const prims = openingSymbol(o, w.half * 2);
-    if (st.type === 'window') prims.unshift({ k: 'path', closed: true, pts: orientedRect({ x: 0, y: 0 }, o.width, w.half * 2, 0), fill: { color: 'paper' } });
+    prims.unshift({ k: 'path', closed: true, pts: orientedRect({ x: 0, y: 0 }, o.width, w.half * 2, 0), fill: { color: 'paper' } });
     return { id: o.id, what: 'opening' as const, prims: transformPrims(prims, at, angleOf(w.dir)) };
   });
 }
@@ -458,7 +458,7 @@ export function drawPlan(p: Project, levelId: Id, o: PlanOptions): Drawn[] {
   for (const r of of('roof')) out.push({ id: r.id, what: 'roof', prims: roof(p, r, o) });
   if (o.services) for (const s of of('service')) out.push({ id: s.id, what: 'service', prims: service(s, o.mm) });
   if (o.labels) for (const r of g.rooms) if (r.room && !r.room.hidden) out.push({ id: r.room.id, what: 'room', prims: label(r, o) });
-  if (o.dimensions) for (const d of of('dimension')) out.push({ id: d.id, what: 'dimension', prims: dimension(d.a, d.b, (d as Dimension).offset, o.units, o.mm) });
+  if (o.dimensions) for (const d of of('dimension')) out.push({ id: d.id, what: 'dimension', prims: dimension(d.a, d.b, (d as Dimension).offset, o.units, o.mm, { size: 1.8 * (o.text ?? 1) }) });
   for (const t of of('text')) out.push({ id: t.id, what: 'text', prims: text(t, o.mm) });
   for (const s of of('section')) out.push({ id: s.id, what: 'section', prims: section(s, o.mm) });
   return out;

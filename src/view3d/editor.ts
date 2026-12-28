@@ -66,7 +66,8 @@ export class SceneEditor {
 
   private changed(s: AppState, was: AppState): void {
     if (s.tool !== was.tool) this.drop();
-    if (s.selection !== was.selection || s.hover !== was.hover) this.live.mark(s.selection, s.hover);
+    // A room's outline would show through every wall, so rooms are only marked once they are selected.
+    if (s.selection !== was.selection || s.hover !== was.hover) this.live.mark(s.selection, s.hover && s.project.entities[s.hover]?.kind !== 'room' ? s.hover : null);
   }
 
   /** Takes the piece that follows the cursor away again. */
