@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { FACADE_STYLES, INTERIOR_STYLES, type FacadeStyle, type InteriorStyle } from '@/catalog/styles';
+import { useEffect, useState } from 'react';
+import { material } from '@/catalog/materials';
+import { FACADE_STYLES, INTERIOR_STYLES, type FacadeStyle, type InteriorStyle, facadeVariant } from '@/catalog/styles';
+import type { Design } from '@/design/generate';
+import { loadDesigns } from '@/design/library';
 import { applyFacade, applyInterior } from '@/design/style';
 import type { Id, MaterialRef, Tier } from '@/model/types';
 import { edit, getState, toast, useStore } from '@/store/store';
 import { Seg, Toggle } from '../kit';
-import { swatchStyle, useSwatches } from '../pictures';
+import { designPicture, interiorPicture, swatchStyle, useSwatches } from '../pictures';
 
 type Where = 'room' | 'floor' | 'house';
 
@@ -30,13 +33,17 @@ export function Styles() {
     });
     toast(`${s.name} is on ${where === 'room' ? 'this room' : where === 'floor' ? 'this floor' : 'the whole house'}.`, 'good');
   };
-  const outside = (s: FacadeStyle): void => {
+  const outside = (s: FacadeStyle, scheme = 0): void => {
     edit(`Outside: ${s.name}`, (p) => {
-      applyFacade(p, s, openings);
+      applyFacade(p, facadeVariant(s, scheme), openings);
       p.design.facadeStyle = s.id;
+      p.design.facadeScheme = scheme;
     });
     toast(`${s.name} is on the outside.`, 'good');
   };
+  // A house of the library shows what each style looks like from the street.
+  const [homes, setHomes] = useState<Map<string, string>>(new Map());
+  useEffect(() => void loadDesigns().then((all) => setHomes(examples(all)), () => undefined), []);
   const fits = (t: readonly Tier[]): boolean => tier === 'all' || t.includes(tier);
 
   return (
@@ -53,19 +60,45 @@ export function Styles() {
       </div>
       <div className="scroll" style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {side === 'inside'
-          ? INTERIOR_STYLES.filter((s) => fits(s.tiers)).map((s) => <Card key={s.id} name={s.name} about={s.about} on={design.interiorStyle === s.id} refs={[s.wall.main, s.feature.living, s.floor.main, s.wood, s.sofa, s.accents[0]]} onClick={() => inside(s)} />)
-          : FACADE_STYLES.filter((s) => fits(s.tiers)).map((s) => <Card key={s.id} name={s.name} about={s.about} on={design.facadeStyle === s.id} refs={[s.facade.wall, s.facade.accent, s.facade.plinth, s.roof.material, s.facade.frame, s.facade.door]} onClick={() => outside(s)} />)}
+          ? INTERIOR_STYLES.filter((s) => fits(s.tiers)).map((s) => <Card key={s.id} name={s.name} about={s.about} on={design.interiorStyle === s.id} picture={interiorPicture(s.id)} refs={[s.wall.main, s.feature.living, s.floor.main, s.wood, s.sofa, s.accents[0]]} onClick={() => inside(s)} />)
+          : FACADE_STYLES.filter((s) => fits(s.tiers)).map((s) => (
+              <Card key={s.id} name={s.name} about={s.about} on={design.facadeStyle === s.id} picture={homes.has(s.id) ? designPicture(homes.get(s.id)!) : undefined} refs={[s.facade.wall, s.facade.accent, s.facade.plinth, s.roof.material, s.facade.frame, s.facade.door]} onClick={() => outside(s)}>
+                <div className="schemes" role="group" aria-label={`Colours of ${s.name}`}>
+                  {Array.from({ length: 1 + (s.schemes?.length ?? 0) }, (_, n) => {
+                    const f = facadeVariant(s, n).facade;
+                    const name = `${material(f.wall).name}, ${material(f.accent).name}`;
+                    return <button key={n} type="button" className="scheme small" aria-pressed={design.facadeStyle === s.id && (design.facadeScheme ?? 0) === n} aria-label={name} data-tip={name} onClick={() => outside(s, n)}>{[f.wall, f.accent, f.door].map((r, i) => <i key={i} style={{ ...swatchStyle(r), flex: i ? 1 : 2 }} />)}</button>;
+                  })}
+                </div>
+              </Card>
+            ))}
       </div>
     </>
   );
 }
 
-function Card({ name, about, refs, on, onClick }: { name: string; about: string; refs: MaterialRef[]; on: boolean; onClick: () => void }) {
+/** For every outside style, a house of middling size that wears its usual colours by day. */
+function examples(all: readonly Design[]): Map<string, string> {
+  const best = new Map<string, { id: string; k: number }>();
+  for (const d of all) {
+    const k = Math.abs(d.area - 280) + (d.scheme ? 400 : 0) + (d.sky === 'dusk' ? 300 : 0) + (d.floors === 2 ? 0 : 60);
+    const now = best.get(d.facade);
+    if (!now || k < now.k) best.set(d.facade, { id: d.id, k });
+  }
+  return new Map([...best].map(([k, v]) => [k, v.id]));
+}
+
+function Card({ name, about, refs, on, picture, onClick, children }: { name: string; about: string; refs: MaterialRef[]; on: boolean; picture?: string; onClick: () => void; children?: React.ReactNode }) {
+  const [gone, setGone] = useState(false);
   return (
-    <button type="button" className={`style-card ${on ? 'on' : ''}`} aria-pressed={on} onClick={onClick}>
-      <div className="strip">{refs.map((r, i) => <i key={i} style={{ ...swatchStyle(r), flex: i < 2 ? 1.6 : 1 }} />)}</div>
-      <b>{name}</b>
-      <span>{about}</span>
-    </button>
+    <div className={`style-card ${on ? 'on' : ''}`}>
+      <button type="button" aria-pressed={on} onClick={onClick}>
+        {picture && !gone && <img src={picture} alt="" loading="lazy" draggable={false} onError={() => setGone(true)} />}
+        <div className="strip">{refs.map((r, i) => <i key={i} style={{ ...swatchStyle(r), flex: i < 2 ? 1.6 : 1 }} />)}</div>
+        <b>{name}</b>
+        <span>{about}</span>
+      </button>
+      {children}
+    </div>
   );
 }

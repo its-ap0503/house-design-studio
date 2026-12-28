@@ -131,7 +131,7 @@ export function makeDesign(d: Recipe, c: Choice = {}): Project | null {
   p.settings.sun = { day: d.day, hour: d.hour };
   p.settings.sky = d.sky;
   p.site.surroundings = d.around;
-  p.design = { id: d.id, tier: d.tier, interiorStyle: h.spec.interior.id, facadeStyle: h.spec.facade.id };
+  p.design = { id: d.id, tier: d.tier, interiorStyle: h.spec.interior.id, facadeStyle: h.spec.facade.id, facadeScheme: c.scheme ?? (c.facade && c.facade !== d.facade ? 0 : d.scheme) };
   p.cameras = designCameras(p);
   return p;
 }

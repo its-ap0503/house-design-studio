@@ -224,13 +224,18 @@ table.data tr.group td { font-weight: 600; padding-top: 14px; }
 .picker > header { display: flex; align-items: center; padding: 8px 8px 0 14px; }
 .picker > header b { flex: 1; font-weight: 600; }
 .picker .sec { border-top: 1px solid var(--line); border-bottom: 0; }
-.style-card { border: 1px solid var(--line); background: var(--raise); border-radius: 8px; padding: 0 0 9px; text-align: left; display: flex; flex-direction: column; overflow: hidden; flex: none; }
+.style-card { border: 1px solid var(--line); background: var(--raise); border-radius: 8px; overflow: hidden; flex: none; }
 .style-card:hover { border-color: var(--ink-3); }
 .style-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.style-card .strip { display: flex; height: 46px; margin-bottom: 7px; }
+.style-card > button { border: 0; background: none; padding: 0 0 9px; text-align: left; display: flex; flex-direction: column; width: 100%; }
+.style-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.style-card .strip { display: flex; width: 100%; height: 46px; margin-bottom: 7px; }
+.style-card img + .strip { height: 14px; }
 .style-card .strip i { background-size: cover; background-position: center; }
 .style-card b { font-weight: 600; padding: 0 11px; }
 .style-card span { color: var(--ink-2); font-size: 12px; padding: 0 11px; }
+.style-card .schemes { padding: 0 11px 11px; }
+.scheme.small { width: 32px; height: 20px; border-radius: 4px; }
 .start-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 330px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; z-index: 3; }
 .start-hint b { font-size: 15px; font-weight: 600; }
 .start-hint p { color: var(--ink-2); margin: 5px 0 14px; }

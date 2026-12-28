@@ -1,12 +1,15 @@
 import type { Draft } from 'immer';
 import { itemDef } from '@/catalog/items';
+import type { InteriorStyle } from '@/catalog/styles';
+import { furnishRoom } from '@/design/furnish';
+import { applyInterior } from '@/design/style';
 import { levelGeom } from '@/geometry/level';
 import { orientedRect, pointInRegion, pointInRing } from '@/geometry/polygon';
 import { cross, dist, dot, mad, norm, rad, sub } from '@/geometry/vec';
 import { align, boundsOf, centreOf, flip, get, mergeWalls, paste, remove, rotateBy, translate, wallsOf } from '@/model/edit';
 import { newWall } from '@/model/create';
 import { newId } from '@/model/ids';
-import type { Entity, Id, Item, MaterialRef, Project, Vec2, WallRole } from '@/model/types';
+import type { Entity, Id, Item, MaterialRef, Project, Tier, Vec2, WallRole } from '@/model/types';
 import { edit, getState, setState, toast } from './store';
 
 /** Pieces that stand on another piece and go wherever it goes. */
@@ -267,3 +270,37 @@ export const itemsIn = (p: Project, roomId: Id): Item[] => {
   const g = levelGeom(p, r.levelId).rooms.find((q) => q.room?.id === roomId);
   return g ? Object.values(p.entities).filter((e: Entity): e is Item => e.kind === 'item' && e.levelId === r.levelId && pointInRegion(e.position, g.region)) : [];
 };
+
+/**
+ * Lays out furniture for rooms. What is in them goes, apart from locked pieces, unless `keep` is set.
+ * Gives the number of rooms that got something.
+ */
+export function furnishRooms(ids: readonly Id[], o: { style: InteriorStyle; tier: Tier; seed: string; keep: boolean; surfaces: boolean }): number {
+  const base = getState().project;
+  const next: Project = { ...base, entities: { ...base.entities } };
+  const gone: Id[] = [];
+  const fresh: Item[] = [];
+  let done = 0;
+  for (const id of ids) {
+    const room = get(base, id, 'room');
+    const g = room && levelGeom(base, room.levelId).rooms.find((r) => r.room?.id === id);
+    if (!room || !g) continue;
+    const taken = o.keep ? [] : Object.values(next.entities).filter((e): e is Item => e.kind === 'item' && e.levelId === room.levelId && !e.locked && pointInRegion(e.position, g.region));
+    for (const e of taken) delete next.entities[e.id];
+    const items = furnishRoom(next, room.levelId, id, { style: o.style, tier: o.tier, seed: `${o.seed}-${id}`, nextId: () => newId('i'), add: o.keep });
+    if (!items.length) {
+      for (const e of taken) next.entities[e.id] = e;
+      continue;
+    }
+    gone.push(...taken.map((e) => e.id));
+    for (const e of items) next.entities[e.id] = e;
+    fresh.push(...items);
+    done++;
+  }
+  if (done || o.surfaces) edit(ids.length === 1 ? 'Furnish the room' : 'Furnish rooms', (p) => {
+    for (const id of gone) delete p.entities[id];
+    for (const e of fresh) p.entities[e.id] = e;
+    if (o.surfaces) applyInterior(p, [...ids], o.style, o.tier, { surfaces: true, pieces: false, shapes: false });
+  }, { select: ids.length === 1 ? [...ids] : [] });
+  return done;
+}

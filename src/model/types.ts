@@ -513,6 +513,8 @@ export interface DesignInfo {
   tier?: Tier;
   interiorStyle?: string;
   facadeStyle?: string;
+  /** Colour scheme of the facade style. */
+  facadeScheme?: number;
 }
 
 export interface Project {

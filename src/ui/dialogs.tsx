@@ -3,16 +3,18 @@ import { ImageUp, Search } from 'lucide-react';
 import { GROUPS, VARIANTS } from '@/catalog/items/variants';
 import { CATEGORY_LABELS, MATERIALS } from '@/catalog/materials';
 import { OPENING_STYLES } from '@/catalog/openings';
+import { INTERIOR_STYLES, interiorStyle } from '@/catalog/styles';
 import { dist } from '@/geometry/vec';
 import { APP_NAME, APP_VERSION } from '@/model/defaults';
 import { boundsOf } from '@/model/edit';
 import { newId } from '@/model/ids';
-import type { Id, Underlay, Vec2 } from '@/model/types';
+import type { Id, Room, Tier, Underlay, Vec2 } from '@/model/types';
 import { formatLength } from '@/model/units';
 import type { GpuInfo, RecoveryFile } from '../../electron/api';
 import { desktop, isDesktop } from '@/store/desktop';
+import { furnishRooms } from '@/store/actions';
 import { message, restore, save } from '@/store/files';
-import { type Theme, closeDialog, edit, getState, setPlan, setPrefs, setState, setTool, setView, toast, useStore } from '@/store/store';
+import { type Theme, closeDialog, edit, getState, setPlan, setPrefs, setState, setTool, setView, toast, undo, useStore } from '@/store/store';
 import { liveIfAny } from '@/view3d/live';
 import { COMMANDS, type Command } from './commands';
 import { Button, Dialog, Num, Row, Section, Seg, Select, Slider, Toggle } from './kit';
@@ -278,6 +280,50 @@ function Finder() {
   );
 }
 
+const TIERS: { value: Tier; label: string }[] = [{ value: 'modest', label: 'Modest' }, { value: 'medium', label: 'Medium' }, { value: 'luxury', label: 'High-end' }];
+/** What was chosen last, so that the next room is furnished to match. */
+let furnishing: { style?: string; tier?: Tier; keep: boolean; surfaces: boolean } = { keep: false, surfaces: true };
+
+/** Lays out furniture for one room, a floor or the whole house. */
+function Furnish({ rooms }: { rooms?: Id[] }) {
+  const project = useStore((s) => s.project);
+  const levelId = useStore((s) => s.levelId);
+  const all = Object.values(project.entities).filter((e): e is Room => e.kind === 'room');
+  const [where, setWhere] = useState<'room' | 'floor' | 'house'>(rooms ? 'room' : 'floor');
+  const [style, setStyle] = useState(furnishing.style ?? project.design.interiorStyle ?? 'warm-minimal');
+  const [tier, setTier] = useState<Tier>(furnishing.tier ?? project.design.tier ?? 'medium');
+  const [keep, setKeep] = useState(furnishing.keep);
+  const [surfaces, setSurfaces] = useState(furnishing.surfaces);
+  const ids = where === 'room' ? (rooms ?? []) : all.filter((r) => where === 'house' || r.levelId === levelId).map((r) => r.id);
+  const s = interiorStyle(style) ?? INTERIOR_STYLES[0]!;
+  const go = (): void => {
+    furnishing = { style, tier, keep, surfaces };
+    closeDialog();
+    setState({ busy: ids.length > 1 ? 'Furnishing the rooms' : null });
+    const run = (seed: number): void => {
+      const n = furnishRooms(ids, { style: s, tier, keep, surfaces, seed: String(seed) });
+      setState({ busy: null });
+      if (!n) return toast('There is nothing to put in here. Check what kind of room it is set to.');
+      toast(n === 1 ? 'The room is furnished.' : `${n} rooms are furnished.`, 'good', { label: 'Try another layout', run: () => { undo(); run(seed + 1); } });
+    };
+    setTimeout(() => run(Math.floor(Math.random() * 1e6)), 40);
+  };
+  const name = rooms?.length === 1 ? (project.entities[rooms[0]!] as Room | undefined)?.name : undefined;
+  return (
+    <Dialog title={name ? `Furnish ${name}` : 'Furnish rooms'} width={440} onClose={closeDialog} footer={<><Button onClick={closeDialog}>Cancel</Button><Button kind="primary" disabled={!ids.length} onClick={go}>Furnish{ids.length > 1 ? ` ${ids.length} rooms` : ''}</Button></>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {!name && <Row label="Where"><Seg wide value={where} onChange={setWhere} options={[...(rooms ? [{ value: 'room' as const, label: 'These rooms' }] : []), { value: 'floor', label: 'This floor' }, { value: 'house', label: 'Whole house' }]} /></Row>}
+        <Row label="Style"><Select label="Style" value={style} onChange={setStyle} options={INTERIOR_STYLES.map((x) => [x.id, x.name] as [string, string])} /></Row>
+        <p className="note" style={{ paddingLeft: 112 }}>{s.about}</p>
+        <Row label="Level"><Seg wide value={tier} onChange={setTier} options={TIERS} /></Row>
+        <Toggle label="Keep the furniture that is there" value={keep} onChange={setKeep} />
+        <Toggle label="Finish floors, walls and ceilings in this style" value={surfaces} onChange={setSurfaces} />
+        {!ids.length && <p className="note warn">There are no rooms here yet. Draw some walls first.</p>}
+      </div>
+    </Dialog>
+  );
+}
+
 export function Dialogs() {
   const d = useStore((s) => s.dialog);
   if (!d) return null;
@@ -290,6 +336,7 @@ export function Dialogs() {
     case 'about': return <About />;
     case 'recover': return <Recover files={d.data as RecoveryFile[]} />;
     case 'search': return <Finder />;
+    case 'furnish': return <Furnish {...(d.data as { rooms?: Id[] })} />;
     default: return null;
   }
 }

@@ -10,6 +10,7 @@ const BASE = import.meta.env.BASE_URL;
 /** Rendered pictures that ship with the app. */
 export const itemPicture = (key: string): string => `${BASE}pictures/items/${key}.webp`;
 export const openingPicture = (id: string): string => `${BASE}pictures/openings/${id}.webp`;
+export const interiorPicture = (id: string): string => `${BASE}pictures/interiors/${id}.webp`;
 export const designPicture = (id: string): string => `${BASE}pictures/designs/${id}.webp`;
 
 /** Background for a small sample of a material: its texture once that is ready, its colour until then. */

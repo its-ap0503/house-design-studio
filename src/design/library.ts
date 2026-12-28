@@ -50,17 +50,27 @@ function textOf(d: Design): string {
   if (!t) {
     const f = facadeStyle(d.facade)!;
     const i = interiorStyle(d.interior)!;
-    t = [d.name, f.name, f.about, i.name, i.about, TIER_LABELS[d.tier], d.has.join(' '), `${d.beds} bed bedroom bhk`, `${d.floors} floor storey`, d.floors === 1 ? 'single bungalow' : d.floors === 2 ? 'double duplex' : 'triple', `${d.area} m²`].join(' ').toLowerCase();
+    t = [d.name, f.name, f.about, i.name, i.about, TIER_LABELS[d.tier], d.has.join(' '), 'bed bedroom bhk floor storey', d.floors === 1 ? 'single bungalow' : d.floors === 2 ? 'double duplex' : 'triple', `${d.area} m²`].join(' ').toLowerCase();
     words.set(d, t);
   }
   return t;
 }
 
 export function findDesigns(all: readonly Design[], w: Wish, saved: readonly string[] = []): Design[] {
-  const tokens = w.text.toLowerCase().split(/\s+/).filter(Boolean);
+  // Numbers with what they count, such as "3 bed" or "2 floors", have to match exactly.
+  let text = w.text.toLowerCase();
+  const number = (what: RegExp): number | undefined => {
+    const m = what.exec(text);
+    if (m) text = text.replace(m[0], ' ');
+    return m ? Number(m[1]) : undefined;
+  };
+  const beds = number(/(\d+)\s*-?(?:bed\w*|bhk)/);
+  const floors = number(/(\d+)\s*-?(?:floors?|store?ys?|stor(?:ies|eys))/);
+  const tokens = text.split(/\s+/).filter(Boolean);
   const size = SIZES.find((s) => s.id === w.size);
   const out = all.filter((d) =>
     (w.tier === 'all' || d.tier === w.tier)
+    && (beds === undefined || d.beds === beds) && (floors === undefined || d.floors === floors)
     && (!w.beds || (w.beds >= 5 ? d.beds >= 5 : d.beds === w.beds))
     && (!w.floors || (w.floors >= 3 ? d.floors >= 3 : d.floors === w.floors))
     && (!size || (d.area >= size.from && d.area < size.to))
