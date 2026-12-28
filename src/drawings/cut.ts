@@ -1,6 +1,6 @@
-import { type HouseContext, resolveRef, roofBase } from '@/build/house';
+import { type HouseContext, resolveRef } from '@/build/house';
 import type { Chunk } from '@/build/parts';
-import { roofShape } from '@/build/roofs';
+import { roofBase, roofShape } from '@/build/roofs';
 import { stairLayout } from '@/build/stairs';
 import { GROUND_USES, slabTop } from '@/build/support';
 import { material } from '@/catalog/materials';

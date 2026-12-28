@@ -233,7 +233,7 @@ function pipework(ctx: HouseContext, g: LevelGeom, index: number, pipes: Plumbin
     texts.block(at, d);
     marks.push(() => texts.put(`${name}, ${size}`, 1.3 * t, texts.around(at, d, `${name}, ${size}`, 1.3 * t, true), { bold: true }));
   };
-  for (const s of pipes.stacks) if (index <= s.to) round(s.at, s.name, s.size, Math.max(0.055, 0.8 * mm), s.use, s.use !== 'rain');
+  for (const s of pipes.stacks) if (index <= s.to && index >= (s.ends ?? 0)) round(s.at, s.name, s.size, Math.max(0.055, 0.8 * mm), s.use, s.use !== 'rain');
   for (const s of pipes.risers) round(s.at, s.name, s.size, Math.max(0.03, 0.55 * mm), 'cold', false);
   for (const s of ctx.byKind.service) if (s.levelId === g.level.id && !s.hidden && WATER.includes(s.type)) out.push(...transformPrims(serviceSymbol(s.type, scaleAt(mm) * 0.85), s.position, rad(s.rotation)));
   for (const m of marks) m();
@@ -427,7 +427,7 @@ export function serviceSheets(ctx: HouseContext, area: Box2, look: ServiceLook, 
         north: true, notes: WATER_NOTES,
         views: [plans.view(g, `${g.level.name} water and drains`, (mm) => [...quiet(plans.behind(g, mm, false)), ...pipework(ctx, g, i, pipes(), mm, look)])],
         keys: () => [pipeKey(new Set(pipes().floors[i]!.map((p) => p.use)), colour), symbolKey(here, 'Points', units, WATER), {
-          title: 'Up and down', lines: [{ tag: 'S', text: 'From toilets, open above the roof' }, { tag: 'W', text: 'Waste water, open above the roof' }, ...(pipes().stacks.some((q) => q.use === 'rain' && i <= q.to) ? [{ tag: 'R', text: 'Rain from roofs and terraces, into the garden' }] : []), { tag: 'C', text: pipes().risers.some((r) => r.hot) ? 'Cold and hot water from the roof' : 'Water from the tank on the roof' }],
+          title: 'Up and down', lines: [{ tag: 'S', text: 'From toilets, open above the roof' }, { tag: 'W', text: 'Waste water, open above the roof' }, ...(pipes().stacks.some((q) => q.use === 'rain' && i <= q.to && i >= (q.ends ?? 0)) ? [{ tag: 'R', text: 'Rain from roofs and terraces, into the garden' }] : []), { tag: 'C', text: pipes().risers.some((r) => r.hot) ? 'Cold and hot water from the roof' : 'Water from the tank on the roof' }],
         }],
       }));
     });

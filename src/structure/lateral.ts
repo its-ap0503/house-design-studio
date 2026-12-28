@@ -1,6 +1,5 @@
 import type { HouseContext } from '@/build/house';
-import { roofBase } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { roofBase, roofShape } from '@/build/roofs';
 import { bounds } from '@/geometry/polygon';
 import type { CodeSet, StructureSettings } from '@/model/types';
 import type { Takedown } from './loads';

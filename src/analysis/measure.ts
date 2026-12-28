@@ -1,5 +1,5 @@
-import { type HouseContext, faceFinish, openingSides, resolveRef, roofBase, roomAt } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { type HouseContext, faceFinish, openingSides, resolveRef, roomAt } from '@/build/house';
+import { roofBase, roofShape } from '@/build/roofs';
 import { stairLayout } from '@/build/stairs';
 import { GROUND_USES } from '@/build/support';
 import { openShare, openingStyle, opensFrom } from '@/catalog/openings';

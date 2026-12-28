@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { gutterPipes } from '@/build/gutters';
 import { type HouseContext, HouseBuilder, houseContext } from '@/build/house';
 import { buildItem } from '@/build/items';
 import { buildSite } from '@/build/site';
@@ -7,7 +8,7 @@ import { makeDesign } from '@/design/generate';
 import { SERVICES } from '@/drawings/services';
 import { drawSheet, sheetSet } from '@/drawings/sheets';
 import { bounds, pointInRegion, ringArea } from '@/geometry/polygon';
-import { dist } from '@/geometry/vec';
+import { dist, dot, mad, perp, sub } from '@/geometry/vec';
 import type { Project, ServicePoint } from '@/model/types';
 import { shareOut, wattsOf } from '@/services/circuits';
 import { layPipes, wayRound } from '@/services/pipes';
@@ -20,6 +21,27 @@ const pointsOf = (p: Project): ServicePoint[] => Object.values(p.entities).filte
 
 const HOMES = ['m020', 'd010', 'h120'].map((id) => { const p = fitted(id); return { id, p, ctx: houseContext(p) }; });
 const inRoom = (ctx: HouseContext, s: ServicePoint): string => ctx.geoms.find((g) => g.level.id === s.levelId)!.rooms.find((r) => pointInRegion(s.position, r.region))?.room?.roomType ?? 'outside';
+
+describe('rain of pitched roofs', () => {
+  it.each(['m008', 'd092', 'd113', 'h120'])('of %s has a way down from every gutter, clear of rooms and windows', (id) => {
+    const ctx = houseContext(plain(id));
+    for (const r of ctx.byKind.roof.filter((q) => q.style !== 'flat' && q.gutter !== false)) {
+      const pipes = gutterPipes(ctx, r);
+      expect(pipes.length, r.id).toBeGreaterThan(0);
+      const top = ctx.levels.find((l) => l.id === r.levelId)!.elevation;
+      for (const q of pipes) for (const g of ctx.geoms) {
+        if (g.level.elevation > top || (q.stop !== null && g.level.elevation < q.stop - 0.5)) continue;
+        expect(g.rooms.some((x) => pointInRegion(q.at, x.region)), `${g.level.name} pipe in a room`).toBe(false);
+        for (const w of g.walls.values()) for (const o of w.openings) {
+          const d = sub(q.at, mad(w.wall.a, w.dir, o.t));
+          expect(Math.abs(dot(d, q.out)) < 0.5 && Math.abs(dot(d, perp(q.out))) < o.width / 2, `${g.level.name} pipe in front of a ${o.type}`).toBe(false);
+        }
+      }
+      const drawn = layPipes(ctx).stacks.filter((s) => s.roof && ctx.levels[s.to]!.id === r.levelId);
+      for (const q of pipes) expect(drawn.some((s) => dist(s.at, q.at) < 1.1), 'on the sheet too').toBe(true);
+    }
+  });
+});
 
 describe.each(HOMES)('points of $id', ({ p, ctx }) => {
   const points = pointsOf(p);

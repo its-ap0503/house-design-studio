@@ -1,6 +1,5 @@
 import type { HouseContext } from '@/build/house';
-import { roofBase } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { roofBase, roofShape } from '@/build/roofs';
 import { stairLayout } from '@/build/stairs';
 import { assembly, assemblyThickness } from '@/catalog/assemblies';
 import { type Region, bounds, ccw, offsetRegions, pointInRegion, region, regionArea, subtract } from '@/geometry/polygon';

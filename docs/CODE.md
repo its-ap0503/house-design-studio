@@ -114,6 +114,7 @@ A room without light of its own borrows a little of the sky without its blue (`l
 - `circuits.ts` shares the points out over boards and circuits: ten points and 800 W on a light circuit (six small lamps that go on together count as one point), two 16 A sockets on
   a power circuit, big machines alone. It also gives breakers, wires, load, likely demand, phases and the main switch. Diversity shares and the limit for three phases are our own guess.
 - `pipes.ts` finds places for pipes on the outer walls (`outsideAt` weighs distance, windows, the front, other rooms and balconies), then lays waste, water and the drains to the road. Flat roofs get a rain pipe for every 50 m² (`Stack.roof`).
+  The pipes of a pitched roof come from `gutterPipes` in `src/build/gutters.ts`, which the 3D house uses too: every gutter has one, clear of windows and rooms, ending on a lower roof if one is in the way (`Stack.ends`).
   Ground floor waste goes straight out under the floor.
 - `src/drawings/service-plans.ts` draws the sheets E-1x, E-2x, E-31, P-1x, P-21 and P-31. `Texts` finds free places for small texts. Plan tools: `service` places a point, `link`
   chooses what a switch turns on. `src/build/plates.ts` puts switches, sockets, boards and alarms on the walls in 3D. `src/ui/points.ts` has the command and the hint that points are out of date.

@@ -1,6 +1,5 @@
 import type { HouseContext } from '@/build/house';
-import { roofBase } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { roofBase, roofShape } from '@/build/roofs';
 import { assembly } from '@/catalog/assemblies';
 import { climateOf } from '@/catalog/climate';
 import { itemDef } from '@/catalog/items';

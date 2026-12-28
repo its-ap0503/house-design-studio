@@ -1,5 +1,5 @@
-import { type HouseContext, resolveRef, roofBase } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { type HouseContext, resolveRef } from '@/build/house';
+import { roofBase, roofShape } from '@/build/roofs';
 import { hexToRgb } from '@/catalog/colour';
 import { material, swatch } from '@/catalog/materials';
 import type { MaterialRef, Project, TexturePattern, UnitSystem, Vec2 } from '@/model/types';

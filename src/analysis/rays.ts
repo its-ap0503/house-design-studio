@@ -1,5 +1,5 @@
-import { type HouseContext, roofBase } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { type HouseContext } from '@/build/house';
+import { roofBase, roofShape } from '@/build/roofs';
 import { GROUND_USES } from '@/build/support';
 import { openingStyle } from '@/catalog/openings';
 import { type Region, bounds, ccw, pointInRegion, pointInRing, region } from '@/geometry/polygon';

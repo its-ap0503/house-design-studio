@@ -73,5 +73,5 @@ Release with all pictures, tried once more on Windows, then on the owner's PC.
 - Terraces on top of a house could get a stair head room.
 - Structure, later: load-bearing brick houses, stairs as members of the frame, retaining walls, piles.
 - The Bureau of Indian Standards replaced the National Building Code 2016 by SP 7:2026 on 30 April 2026. Our room sizes and slopes are the 2016 figures; compare them with the new edition.
-- Wiring and water: terraces that are only a surface get no points; gutters of pitched roofs have no pipes on the sheets.
+- Wiring and water: terraces that are only a surface get no points.
 - Insights: about one home in twelve has a narrow spot, mostly between a bed and a desk. Small homes come out dear for each square metre, as two baths and a wide entrance weigh more in them.

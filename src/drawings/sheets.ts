@@ -1,6 +1,6 @@
 import { type HouseAreas, houseAreas } from '@/analysis/areas';
-import { type HouseContext, resolveRef, roofBase } from '@/build/house';
-import { roofShape } from '@/build/roofs';
+import { type HouseContext, resolveRef } from '@/build/house';
+import { roofBase, roofShape } from '@/build/roofs';
 import { roadDirection } from '@/build/site';
 import { GROUND_USES } from '@/build/support';
 import { mixHex } from '@/catalog/colour';

@@ -1,3 +1,4 @@
+import { gutterPipes } from '@/build/gutters';
 import type { HouseContext } from '@/build/house';
 import { roadDirection } from '@/build/site';
 import { bounds, offsetRing, pointInRegion, ringArea } from '@/geometry/polygon';
@@ -31,8 +32,10 @@ export interface Stack {
   /** Floors it passes, from and to. */
   from: number;
   to: number;
-  /** Takes the rain of a flat roof over the topmost of these floors. */
+  /** Takes the rain of the roof over the topmost of these floors. */
   roof?: boolean;
+  /** The floor it ends on when it does not go down to the ground: a terrace or the top of a lower roof. */
+  ends?: number;
 }
 
 export interface Chamber {
@@ -240,6 +243,19 @@ export function layPipes(ctx: HouseContext): Plumbing {
     }
   }
 
+  // Pitched roofs: the pipes of their gutters.
+  for (const r of ctx.byKind.roof) {
+    const level = ctx.levels.findIndex((l) => l.id === r.levelId);
+    if (r.hidden || level < 0) continue;
+    for (const p of gutterPipes(ctx, r)) {
+      const ends = p.stop === null ? 0 : ctx.levels.findIndex((l) => l.elevation > p.stop! - 0.6);
+      stacks.push({
+        name: `R${++count.rain}`, use: 'rain', at: besides(p.at, p.out, stacks.map((x) => x.at), 0.25, true), out: p.out, size: 110, from: level, to: level, roof: true,
+        ...(ends > 0 ? { ends: Math.min(ends, level) } : {}),
+      });
+    }
+  }
+
   // Water comes down beside the waste, on the other side of the same wall.
   const risers: Plumbing['risers'] = [];
   const taps = new Map<Plumbing['risers'][number], number>();
@@ -333,7 +349,7 @@ export function layPipes(ctx: HouseContext): Plumbing {
     // A toilet on the ground floor needs no pipe up the house.
     const last = ctx.levels[s.to]!;
     const top = s.roof ? last.elevation + last.height : s.use === 'rain' || !s.to ? last.elevation : roofAt + 1;
-    lengths.set(`${s.use} ${s.size}`, (lengths.get(`${s.use} ${s.size}`) ?? 0) + top - (ctx.levels[0]?.elevation ?? 0) + 0.5);
+    lengths.set(`${s.use} ${s.size}`, (lengths.get(`${s.use} ${s.size}`) ?? 0) + top - (ctx.levels[s.ends ?? 0]?.elevation ?? 0) + 0.5);
   }
   for (const r of risers) lengths.set(`cold ${r.size}`, (lengths.get(`cold ${r.size}`) ?? 0) + roofAt);
   return { floors, stacks, risers, sewer, chambers, lengths };

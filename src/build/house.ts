@@ -13,7 +13,8 @@ import { MeshBuilder } from './mesh';
 import { type Chunk, PartSet, flat } from './parts';
 import { buildPlates } from './plates';
 import { buildRailing, railingMaterials } from './railing';
-import { buildRoof } from './roofs';
+import { gutterPipes } from './gutters';
+import { buildRoof, roofBase } from './roofs';
 import { buildStair, prism, stairLayout, stairMaterials } from './stairs';
 import { GROUND_USES, lowestLevel, slabTop, supportHeight } from './support';
 
@@ -641,11 +642,6 @@ function ringWalls(b: MeshBuilder, ring: readonly Vec2[], y0: number, y1: number
   }
 }
 
-export function roofBase(ctx: Pick<HouseContext, 'levels'>, r: Roof): number {
-  const level = ctx.levels.find((l) => l.id === r.levelId) ?? ctx.levels[ctx.levels.length - 1]!;
-  return level.elevation + (r.base ?? level.height);
-}
-
 function buildSlabEntity(ctx: HouseContext, s: Slab): Chunk {
   const { project } = ctx;
   const set = new PartSet(s.levelId);
@@ -1138,7 +1134,7 @@ export class HouseBuilder {
     if (n) chunks.push(this.use(`slab:${n}`, [ctx.geoms[n - 1], ctx.levels[n - 1], facade, ...voidDeps, ...ctx.byKind.roof], () => buildSlab(ctx, n)));
     const base = [facade, project.levels, ...ctx.geoms];
     for (const e of ctx.byKind.slab) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildSlabEntity(ctx, e)));
-    for (const e of ctx.byKind.roof) if (!e.hidden) chunks.push(this.use(e.id, [e, facade, project.levels, project.settings, ...ctx.geoms], () => this.roof(ctx, e)));
+    for (const e of ctx.byKind.roof) if (!e.hidden) chunks.push(this.use(e.id, [e, facade, project.levels, project.settings, project.site.roadSide, ...ctx.geoms, ...ctx.byKind.roof], () => this.roof(ctx, e)));
     for (const e of ctx.byKind.stair) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildStairEntity(ctx, e)));
     const posts = ctx.byKind.column.filter((c) => c.decorative);
     for (const e of ctx.byKind.column) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base, ...(e.decorative ? [] : [...posts, ctx.byKind.footing.find((f) => f.columns?.includes(e.id))])], () => buildColumn(ctx, e)));
@@ -1179,6 +1175,7 @@ export class HouseBuilder {
       north: project.settings.north,
       south: project.settings.place.lat >= 0,
       courts: ctx.geoms.flatMap((g) => (g.level.elevation < roofBase(ctx, r) - 0.5 ? g.rooms.filter((q) => q.room?.open === 'sky').map((q) => q.region.outer) : [])),
+      pipes: gutterPipes(ctx, r),
     }, lowestLevel(project).elevation > 0 ? 0 : lowestLevel(project).elevation);
     return set.finish(`roof:${r.id}`);
   }

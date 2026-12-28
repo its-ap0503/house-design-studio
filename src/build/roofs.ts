@@ -2,6 +2,8 @@ import { bounds, ccw, centroid, distanceToRing, offsetRing, pointInRing, ringAre
 import { type RoofPlane, planArea, roofBreaks, roofHeightAt, roofLines, roofPlanes } from '@/geometry/roof';
 import { dist, dot, lerp2, mad, norm, perp, sub } from '@/geometry/vec';
 import type { MaterialRef, Roof, Vec2, Vec3 } from '@/model/types';
+import type { RainPipe } from './gutters';
+import type { HouseContext } from './house';
 import type { MeshBuilder } from './mesh';
 import { type PartSet, flat } from './parts';
 import { prism } from './stairs';
@@ -19,6 +21,12 @@ export interface RoofShape {
 }
 
 const RIB = 0.11;
+
+/** Height of the wall top a roof sits on. */
+export function roofBase(ctx: Pick<HouseContext, 'levels'>, r: Roof): number {
+  const level = ctx.levels.find((l) => l.id === r.levelId) ?? ctx.levels[ctx.levels.length - 1]!;
+  return level.elevation + (r.base ?? level.height);
+}
 
 /** Geometry of a pitched roof in absolute heights. Shared by the 3D model, the drawings and the area take-off. */
 export function roofShape(roof: Roof, base: number): RoofShape {
@@ -49,6 +57,8 @@ export interface RoofFinish {
   south: boolean;
   /** Outlines of open courts that a flat roof leaves free. */
   courts?: readonly Vec2[][];
+  /** Pipes that take the rain down from the gutters of a pitched roof. */
+  pipes?: readonly RainPipe[];
 }
 
 export function buildRoof(set: PartSet, roof: Roof, base: number, slab: number, fin: RoofFinish, ground: number): void {
@@ -203,24 +213,12 @@ function buildPitched(set: PartSet, roof: Roof, base: number, fin: RoofFinish, g
     }
   }
 
-  if (roof.gutter !== false && ringArea(polygon) > 20) {
-    // Rainwater pipes at two far corners.
-    const b = bounds(polygon);
-    const pipe = set.mesh('roof', fin.trim, id);
-    for (const target of [{ x: b.minX, y: b.maxY }, { x: b.maxX, y: b.maxY }]) {
-      const corner = polygon.reduce((s, p) => (dist(p, target) < dist(s, target) ? p : s));
-      const eave = lines.find((ln) => ln.kind === 'eave' && Math.min(distToLine(corner, ln.a, ln.b)) < roof.overhang + 0.05);
-      if (!eave) continue;
-      const c = centroid(polygon);
-      const out = norm(sub(corner, c));
-      const p = { x: corner.x + Math.sign(out.x) * -0.25, y: corner.y + Math.sign(out.y) * 0.06 };
-      pipe.tube([
-        [p.x, eave.a.h + t - 0.12, -(p.y + Math.sign(out.y) * roof.overhang)],
-        [p.x, eave.a.h - 0.12, -(p.y + Math.sign(out.y) * roof.overhang * 0.6)],
-        [p.x, base - 0.45, -p.y],
-        [p.x, ground + 0.1, -p.y],
-      ], 0.04, { seg: 12 });
-    }
+  const downs = set.mesh('roof', fin.trim, id);
+  for (const { at, out, eave, stop } of fin.pipes ?? []) {
+    const go = (off: number, y: number): Vec3 => [at.x + out.x * off, y, -(at.y + out.y * off)];
+    const end = stop ?? ground;
+    const reach = Math.max(0, roof.overhang - 0.06);
+    downs.tube([go(reach + 0.06, eave + t - 0.12), go(reach * 0.6, eave - 0.12), go(0, Math.max(end + 0.4, base - 0.45)), go(0, end + 0.1)], 0.04, { seg: 12 });
   }
 
   const biggest = planes.slice().sort((p, q) => Math.abs(planArea(q.points)) - Math.abs(planArea(p.points)));
