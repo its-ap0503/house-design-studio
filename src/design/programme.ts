@@ -30,7 +30,7 @@ const SIZE: Record<Tier, Partial<Record<Space, readonly [number, number]>>> = {
   },
   medium: {
     living: [22, 3.6], dining: [14, 3], kitchen: [11, 2.5], master: [18, 3.6], bedroom: [14, 3.2], kids: [13.5, 3.2], guest: [13.5, 3.2], bath: [4.4, 1.6], powder: [2.2, 1.25], foyer: [6, 1.8], study: [10, 2.7], pooja: [2.8, 1.5],
-    utility: [4, 1.5], store: [2.8, 1.3], garage: [18, 3.3], porch: [17, 3.2], verandah: [9, 2], family: [18, 3.6], terrace: [16, 2.5], dressing: [5, 1.7], gym: [13, 3.2], theatre: [18, 3.7], library: [12, 3], bar: [8, 2.4], deck: [14, 3],
+    utility: [4, 1.5], store: [2.8, 1.3], garage: [18.5, 3.4], porch: [17, 3.2], verandah: [9, 2], family: [18, 3.6], terrace: [16, 2.5], dressing: [5, 1.7], gym: [13, 3.2], theatre: [18, 3.7], library: [12, 3], bar: [8, 2.4], deck: [14, 3],
   },
   luxury: {
     living: [40, 5], dining: [24, 4], kitchen: [20, 3.4], master: [30, 4.6], bedroom: [22, 4], kids: [21, 4], guest: [21, 4], bath: [8, 2.1], powder: [3.4, 1.5], foyer: [12, 2.6], study: [16, 3.4], pooja: [6, 2.1],
@@ -103,7 +103,9 @@ export function planHouse(b: Brief): { floors: Plan[]; stair: StairRoom | null }
   };
 
   // ---------- ground floor ----------
-  const T: Span = modest ? [2.95, 3.75] : luxury ? [4.9, 6.6] : [3.6, 4.8];
+  // Cars need rows that are deep enough for them.
+  const cars = has('garage') ? 0.8 : 0;
+  const T: Span = modest ? [2.95, 3.75 + cars] : luxury ? [4.9, 6.6] : [3.6, 4.8 + cars];
   const thin: Span = modest ? [1.1, 1.3] : luxury ? [1.8, 2.6] : [1.25, 1.6];
   const wide: Span = modest ? [3, 3.7] : luxury ? [4.4, 5.6] : [3.3, 4.2];
   const schemes: Scheme[] = [];

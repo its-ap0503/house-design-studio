@@ -166,7 +166,7 @@ export function lounge(p: P, opts: { small?: boolean; part?: Vec2 } = {}): Vec2 
     if (spot) return spot;
     p.back(start);
   }
-  return talk(p);
+  return talk(p, opts.part);
 }
 
 /** The group itself: television, sofa, table and chairs. */
@@ -294,20 +294,94 @@ function seat(p: P, q: Lounge): Vec2 | null {
       if (t) onTop(p, t, { type: 'vase', options: { style: 'pampas', shape: 'belly' }, size: [0.26, 0.26, 0.6] }, t.size[0] * 0.28);
     }
   }
+  p.hold([at(-0.7, 0.45), at(0.7, 0.45), at(0.7, front), at(-0.7, front)]);
   return at(0, q.v / 2 + 0.2);
 }
 
-/** Seats without a television, when no wall suits one. */
-function talk(p: P): Vec2 | null {
-  const what = pick(p, 'sofa');
-  const w = low(p) ? 1.6 : 2;
-  const s = p.against({ piece: of(what, [w]), front: 0.7, score: (q) => Math.min(2, doorAway(p, q.at)) + (q.side.outer ? 0.3 : 0.6) - Math.abs(q.s - q.side.length / 2) * 0.3 });
-  if (!s) return null;
-  const f = mad(s.spot.at, s.spot.side.n, 1.05);
-  p.try(of(pick(p, 'coffee'), [0.7, 0.5]), f, s.spot.rot, { loose: true });
-  for (const k of [1, -1]) p.try(of(pick(p, 'armchair')), mad(f, s.spot.side.d, k * 1.15), turnTo(mul(s.spot.side.d, -k)));
-  art(p, p.on(s.spot.side, s.spot.s, 0), 1.1, 1.35, s.spot.side);
-  return f;
+/** Seats around a table without a television, when no wall suits one. They stand free, or with the sofa to a wall. */
+function talk(p: P, c0?: Vec2): Vec2 | null {
+  const { r } = p;
+  const b = bounds(p.region.outer);
+  const c = c0 ?? heart(p);
+  const kinds = lux(p) ? [[4.4, 3.7], [3.7, 3.3], [3.1, 3], [2.5, 2.5], [2, 2.1]] : low(p) ? [[2.6, 2.4], [2.1, 2.2], [1.8, 1.9]] : [[3.3, 3], [2.8, 2.7], [2.3, 2.3], [1.9, 2]];
+  for (const [w, d] of kinds as [number, number][]) {
+    const spots: { at: Vec2; rot: number; k: number }[] = [];
+    for (let x = b.minX + d / 2; x <= b.maxX - d / 2 + 0.01; x += 0.25) for (let y = b.minY + d / 2; y <= b.maxY - d / 2 + 0.01; y += 0.25) for (const rot of [0, 90, 180, 270]) {
+      const at = { x, y };
+      const back = rotate({ x: 0, y: 1 }, rad(rot));
+      const wall = p.reach(at, back) - d / 2;
+      const view = p.sides.some((q) => hasWindow(q) && dot(q.n, back) > 0.9);
+      spots.push({ at, rot, k: -dist(at, c) * 0.7 + (wall < 0.3 && wall > -0.05 ? 0.9 : 0) + (view ? 0.6 : 0) + r.next() * 0.2 });
+    }
+    spots.sort((q, t) => t.k - q.k);
+    for (const s of spots.slice(0, 260)) {
+      if (!p.fits(p.ring(s.at, w, d, s.rot), 0, 1)) continue;
+      const start = p.point0;
+      const to = (x: number, y: number): Vec2 => add(s.at, rotate({ x, y }, rad(s.rot)));
+      const what = pick(p, 'sofa');
+      const def = itemDef(what.type)!;
+      const sw = Math.min(def.max?.[0] ?? 3, clamp(w * 0.68, 1.4, lux(p) ? 2.8 : 2.3));
+      const deep = def.size[1];
+      const sofa = p.try(of(what, [sw, deep], what.type === 'sofa' ? { seats: sw > 2.6 ? 4 : sw > 1.9 ? 3 : 2 } : undefined), to(0, d / 2 - deep / 2 - 0.02), s.rot);
+      if (!sofa) {
+        p.back(start);
+        continue;
+      }
+      const ct = pick(p, 'coffee');
+      const cd = ct.options?.shape === 'round' ? clamp(d * 0.27, 0.5, 0.95) : clamp(d * 0.2, 0.45, 0.8);
+      const cw = ct.options?.shape === 'round' ? cd : clamp(sw * 0.5, 0.6, 1.4);
+      const cy = d / 2 - deep - 0.42 - cd / 2;
+      const table = p.try(of(ct, [cw, cd]), to(0, cy), s.rot, { loose: true });
+      if (table && !low(p) && ct.options?.shape !== 'nest') onTop(p, table, { type: 'table-decor', options: { style: r.pick(['tray', 'books', 'bowl']) } });
+      const chair = pick(p, 'armchair');
+      const cs = itemDef(chair.type)!.size;
+      if (d > 2.9 && r.chance(lux(p) ? 0.4 : 0)) p.try(of(what, [sw, deep], what.type === 'sofa' ? { seats: sw > 2.6 ? 4 : 3 } : undefined), to(0, -d / 2 + deep / 2 + 0.02), s.rot + 180);
+      else if (d > 2.4) for (const k of w > 2.4 ? [-1, 1] : [0]) p.try(of(chair), to(k * Math.min(0.78, w / 2 - cs[0] / 2), -d / 2 + cs[1] / 2 + 0.02), s.rot + 180 + k * 10);
+      if (w > 3.6) for (const k of [-1, 1]) p.try(of(chair), to(k * (w / 2 - cs[1] / 2), cy), s.rot + k * 90);
+      if (!low(p)) p.try({ type: 'rug', size: [Math.min(6, w * 0.92), Math.min(5, d * 0.86), 0.012] }, to(0, -0.1), s.rot, { soft: true, loose: true });
+      for (const k of [1, -1]) {
+        const t = p.try(of(pick(p, 'side'), [0.42, 0.42]), to(k * (sw / 2 + 0.26), d / 2 - 0.36), s.rot, { loose: true });
+        if (t) lampOn(p, t);
+        if (low(p)) break;
+      }
+      const back = rotate({ x: 0, y: 1 }, rad(s.rot));
+      if (p.reach(s.at, back) - d / 2 < 0.3) art(p, mad(s.at, back, p.reach(s.at, back)), sw * 0.6, 1.3);
+      return s.at;
+    }
+  }
+  return null;
+}
+
+/** Two chairs with a small table between them, by a window when there is one. */
+function pair(p: P, away?: Vec2 | null): boolean {
+  const chair = pick(p, 'armchair');
+  const cs = itemDef(chair.type)!.size;
+  const wins = p.sides.filter((s) => hasWindow(s) && s.length > 2.2).sort((a, b) => b.length - a.length);
+  for (const s of [...wins, ...p.sides.filter((q) => !hasWindow(q) && q.length > 2.6)]) for (const off of [0.75, 1.15]) for (const t of [0.5, 0.25, 0.75, 0.15, 0.85]) {
+    const c = p.on(s, s.length * t, off);
+    if (away && dist(c, away) < 2.7) continue;
+    const u = 0.3 + cs[0] / 2;
+    if (!p.fits(p.ring(c, u * 2 + cs[0], cs[1] + 0.1, turnTo(s.n)), 0, 1)) continue;
+    const start = p.point0;
+    const one = p.try(of(chair), mad(c, s.d, -u), turnTo(s.n) - 14);
+    const two = one && p.try(of(chair), mad(c, s.d, u), turnTo(s.n) + 14);
+    if (!two) {
+      p.back(start);
+      continue;
+    }
+    const table = p.try(of(pick(p, 'side'), [0.4, 0.4]), mad(c, s.n, 0.1), 0, { loose: true });
+    if (table) onTop(p, table, { type: 'vase', size: [0.14, 0.14, 0.3], options: { style: 'branch', shape: 'bottle' } });
+    return true;
+  }
+  return false;
+}
+
+/** Styles that like a swing seat indoors. */
+const SWINGS = /^(kerala|everyday|rajasthani|heritage|tropical|boho|warm-minimal|biophilic|coastal|desert|cottage)$/;
+
+function swing(p: P, away: Vec2 | null, chance: number): void {
+  if (!SWINGS.test(p.style.id) || !p.r.chance(chance) || p.height > 5) return;
+  p.against({ piece: { type: 'swing', size: [1.5, 0.65, Math.min(2.6, p.height - 0.1)] }, gap: 0.6, front: 0.7, overWindow: true, score: (q) => (hasWindow(q.side) ? 1 : 0) + (away ? Math.min(3.5, dist(q.at, away)) : 0) });
 }
 
 function living(p: P, both: boolean, high: boolean): void {
@@ -340,22 +414,11 @@ function extras(p: P, spot: Vec2 | null): void {
     const w = lux(p) ? 1.8 : 1.1;
     if (r.chance(0.6)) p.against({ piece: of(shelf, [w, 0.34, Math.min(2.2, p.height - 0.4)]), front: 0.6, score: (q) => (spot ? -Math.abs(dist(q.at, spot) - 2.5) * 0.4 : 0) + Math.min(1.5, doorAway(p, q.at)) });
   }
-  if (lux(p) && p.area > 34 && p.load < 0.3 && r.chance(0.7)) {
-    // A pair of chairs by the window.
-    const chair = pick(p, 'armchair');
-    const win = p.sides.filter(hasWindow).sort((a, b) => b.length - a.length)[0];
-    if (win) for (const t of [0.25, 0.75, 0.5]) {
-      const c = p.on(win, win.length * t, 1.25);
-      if (spot && dist(c, spot) < 3) continue;
-      const one = p.try(of(chair), mad(c, win.d, -0.72), turnTo(mul(win.d, 1)) + 12);
-      if (!one) continue;
-      p.try(of(pick(p, 'side')), c, 0, { loose: true });
-      p.try(of(chair), mad(c, win.d, 0.72), turnTo(mul(win.d, -1)) - 12);
-      break;
-    }
-    if (r.chance(0.35)) p.against({ piece: { type: 'piano', options: { style: p.area > 42 ? 'grand' : 'upright' }, size: p.area > 42 ? [1.5, 1.9, 1] : [1.5, 0.6, 1.2] }, gap: 0.3, front: 0.8, overWindow: true, score: (q) => Math.min(3, doorAway(p, q.at)) + (spot ? Math.min(4, dist(q.at, spot)) : 0) });
+  if (!low(p) && p.area > 27 && p.load < 0.32) {
+    if (lux(p) && p.area > 34 && r.chance(0.35)) p.against({ piece: { type: 'piano', options: { style: p.area > 42 ? 'grand' : 'upright' }, size: p.area > 42 ? [1.5, 1.9, 1] : [1.5, 0.6, 1.2] }, gap: 0.3, front: 0.8, overWindow: true, score: (q) => Math.min(3, doorAway(p, q.at)) + (spot ? Math.min(4, dist(q.at, spot)) : 0) });
+    if (r.chance(0.8)) pair(p, spot);
   }
-  if (!low(p) && r.chance(0.3)) p.against({ piece: { type: 'swing', size: [1.5, 0.65, Math.min(2.6, p.height - 0.1)] }, gap: 0.6, front: 0.7, overWindow: true, score: (q) => (hasWindow(q.side) ? 1 : 0) + (spot ? Math.min(3, dist(q.at, spot)) : 0) });
+  swing(p, spot, p.load < 0.3 ? 0.6 : 0.2);
   plant(p, spot ?? undefined);
   if (!low(p)) plant(p);
   airCon(p, spot ?? undefined);
@@ -364,9 +427,12 @@ function extras(p: P, spot: Vec2 | null): void {
 
 // ---------- dining ----------
 
-const TABLES: [number, number, number][] = [[10, 2.9, 1.1], [8, 2.3, 1.02], [6, 1.7, 0.92], [4, 1.25, 0.82], [2, 0.8, 0.72]];
+/** Seats, length and width of the table, and whether two people sit at its ends. */
+const TABLES: [number, number, number, boolean][] = [
+  [10, 2.5, 1.1, true], [10, 2.95, 1.1, false], [8, 1.95, 1.02, true], [8, 2.35, 1.02, false], [6, 1.4, 0.92, true], [6, 1.75, 0.9, false], [4, 1.25, 0.82, false], [2, 0.8, 0.72, false],
+];
 
-export function dining(p: P, opts: { most?: number; toward?: Vec2 | null; light?: boolean } = {}): Item | null {
+export function dining(p: P, opts: { most?: number; least?: number; toward?: Vec2 | null; plain?: boolean } = {}): Item | null {
   const { r } = p;
   const most = opts.most ?? (lux(p) ? 10 : low(p) ? 6 : 8);
   const what = pick(p, 'dining');
@@ -374,11 +440,11 @@ export function dining(p: P, opts: { most?: number; toward?: Vec2 | null; light?
   const b = bounds(p.region.outer);
   const c = heart(p);
   const wide = b.maxX - b.minX > b.maxY - b.minY;
-  for (const [seats, w0, d0] of TABLES) {
-    if (seats > most) continue;
+  for (const [seats, w0, d0, heads0] of TABLES) {
+    if (seats > most || seats < (opts.least ?? 2) || (circle && heads0)) continue;
     const [w, d] = circle ? [Math.min(1.6, 0.72 + seats * 0.115), Math.min(1.6, 0.72 + seats * 0.115)] : [w0, d0];
     if (circle && seats > 8) continue;
-    const heads = !circle && seats >= 6 && seats % 4 === 2;
+    const heads = !circle && heads0;
     const zone: [number, number] = circle ? [w + 1.5, d + 1.5] : [w + (heads ? 1.5 : 0.5), d + 1.5];
     const spots: { at: Vec2; rot: number; k: number }[] = [];
     for (let x = b.minX + 0.6; x < b.maxX - 0.55; x += 0.2) for (let y = b.minY + 0.6; y < b.maxY - 0.55; y += 0.2) for (const rot of circle ? [0] : [0, 90]) {
@@ -415,8 +481,8 @@ export function dining(p: P, opts: { most?: number; toward?: Vec2 | null; light?
         }
       }
       onTop(p, table, r.chance(0.5) ? { type: 'vase', options: { style: r.pick(['flowers', 'branch']), shape: 'belly' }, size: [0.26, 0.26, 0.5] } : { type: 'table-decor', options: { style: 'bowl' }, size: [0.42, 0.42, 0.16] });
-      if (lux(p)) p.try({ type: 'rug', size: [w + 1.3, d + 1.3, 0.012] }, s.at, s.rot, { soft: true, loose: true });
-      if (opts.light !== false) {
+      if (lux(p) && !opts.plain) p.try({ type: 'rug', size: [w + 1.3, d + 1.3, 0.012] }, s.at, s.rot, { soft: true, loose: true });
+      if (p.height < 5) {
         const l = pick(p, 'diningLight');
         if (l.type === 'pendant-row') pendant(p, l, s.at, 1.62, [circle ? w * 0.7 : w * 0.72, 0.3], s.rot);
         else if (circle || w < 1.5) pendant(p, l, s.at, 1.62);
@@ -446,7 +512,12 @@ function diningRoom(p: P, toward: Vec2 | null, lone: boolean): void {
   // A long hall has room for more than the table.
   if (long > 6.3 && p.load < 0.3) {
     if (lone) lounge(p, { small: true });
-    else if (r.chance(0.5)) p.against({ piece: { type: 'swing', size: [1.4, 0.65, Math.min(2.6, p.height - 0.1)] }, gap: 0.55, front: 0.7, overWindow: true, score: (q) => Math.min(4, dist(q.at, at)) + (hasWindow(q.side) ? 1 : 0) });
+    else if (lux(p) && p.area > 34) {
+      const c = heart(p);
+      const other = mad(at, norm(sub(c, at)), Math.max(3.2, dist(c, at) * 2));
+      if (!talk(p, dist(c, at) < 0.6 ? undefined : other)) pair(p, at);
+    }
+    else if (SWINGS.test(p.style.id) && r.chance(0.6)) swing(p, at, 1);
     else {
       const d = p.against({ piece: low(p) ? { type: 'diwan' } : of(pick(p, 'armchair')), front: 0.5, score: (q) => Math.min(4, dist(q.at, at)) + (hasWindow(q.side) ? 1 : 0), overWindow: true });
       if (d && !low(p)) p.try(of(pick(p, 'floorLamp')), mad(d.spot.at, d.spot.side.d, 0.75), d.spot.rot, { loose: true });
@@ -471,23 +542,53 @@ function bedroom(p: P, kind: 'master' | 'bedroom' | 'kids' | 'guest', dressing: 
   const bunk = kind === 'kids' && !twin && (low(p) ? r.chance(0.6) : r.chance(0.3));
   const widths = kind === 'kids' ? [twin ? 0.95 : 1.2, 1.0] : kind === 'master' ? (lux(p) ? [2.0, 1.85, 1.65] : low(p) ? [1.6, 1.5, 1.35] : [1.85, 1.7, 1.55]) : lux(p) ? [1.85, 1.65, 1.5] : low(p) ? [1.5, 1.35, 1.2, 0.95] : [1.65, 1.5, 1.2];
   const entry = p.entry;
-  let bed: { item: Item; spot: Spot } | null = null;
   const stand = low(p) || narrow < 3.1 ? 0.42 : 0.5;
-  for (const w of widths) for (const flank of kind === 'kids' ? [0.02] : [stand + 0.08, 0.02]) {
-    if (bed) break;
+  const face = pick(p, 'wardrobe');
+  const tallest = Math.min(p.height - 0.1, low(p) ? 2.1 : lux(p) ? 2.8 : 2.4);
+  const most = low(p) ? 2 : lux(p) ? 3 : kind === 'master' ? 2.6 : 2.2;
+
+  const bedAt = (w: number, flank: number, avoid: readonly Spot[]): { item: Item; spot: Spot } | null => {
     const what: Piece = bunk ? { type: 'bunk-bed' } : role.type === 'bed-poster' && (w < 1.6 || p.height < 2.6 || kind !== 'master') ? of({ type: 'bed', options: { style: 'wood' } }, [w]) : of(role, [w]);
     const tall = itemDef(what.type)!.size[2];
-    bed = p.against({
-      piece: what, flank, gap: 0.03, front: 0.55, overWindow: tall < 1.3 && flank < 0.1,
+    return p.against({
+      piece: what, flank, gap: 0.03, front: 0.55, hold: false, overWindow: tall < 1.3,
       score: (q) => {
-        const side = q.side;
+        const { side } = q;
+        if (avoid.some((a) => a.side === side && Math.abs(a.s - q.s) < 0.7)) return null;
         const foot = p.reach(mad(q.at, side.n, 1.05), side.n);
         const seen = entry ? dist(q.at, entry) : 2;
-        const near = entry ? Math.abs(dot(sub(entry, q.at), side.d)) < w / 2 + 0.3 && dot(sub(entry, q.at), side.n) > 0 ? -1.6 : 0 : 0;
+        const near = entry && Math.abs(dot(sub(entry, q.at), side.d)) < w / 2 + 0.3 && dot(sub(entry, q.at), side.n) > 0 ? -1.6 : 0;
         return (side.outer ? -0.9 : 0.6) + (windowAt(side, q.s - w / 2, q.s + w / 2) ? -2.5 : 0) + Math.min(1.6, foot) * 1.1 + Math.min(3, seen) * 0.5 + near - Math.abs(q.s - side.length / 2) * (kind === 'kids' ? -0.4 : 0.45);
       },
     });
+  };
+  const robeAt = (): Item | null => {
+    for (const wide of [most, most * 0.85, most * 0.7, 1.35, 1.05, 0.85]) {
+      if (wide > most) continue;
+      const got = p.against({ piece: of(face, [wide, 0.6, tallest]), front: 0.55, score: (q) => (q.side.outer ? -0.4 : 0.5) + (entry ? -dist(q.at, entry) * 0.3 : 0) + (q.s - wide / 2 < 0.1 || q.side.length - q.s - wide / 2 < 0.1 ? 0.8 : 0) });
+      if (got) return got.item;
+    }
+    return null;
+  };
+
+  // The best place for the bed is one that also leaves a wall for the wardrobe.
+  let best: { w: number; flank: number; skip: Spot[]; k: number } | null = null;
+  outer: for (const [i, w] of widths.entries()) for (const flank of kind === 'kids' ? [0.02] : [stand + 0.08, 0.02]) {
+    const skip: Spot[] = [];
+    for (let n = 0; n < 5; n++) {
+      const start = p.point0;
+      const bed = bedAt(w, flank, skip);
+      if (!bed) break;
+      const { side } = bed.spot;
+      const robe = dressing ? null : robeAt();
+      const k = 4 - i * 1.1 - (flank < 0.1 && kind !== 'kids' ? (kind === 'master' ? 2.3 : 1.7) : 0) - n * 0.45 - (side.outer ? 0.7 : 0) - (windowAt(side, bed.spot.s - w / 2, bed.spot.s + w / 2) ? 1.2 : 0) + (dressing ? 0 : robe ? 0.6 + Math.min(most, robe.size[0]) * 0.7 : -2.2);
+      p.back(start);
+      if (!best || k > best.k) best = { w, flank, skip: [...skip], k };
+      skip.push(bed.spot);
+      if (n === 0 && i === 0 && flank > 0.1 && (dressing || (robe && robe.size[0] > most * 0.65))) break outer;
+    }
   }
+  const bed = best && bedAt(best.w, best.flank, best.skip);
   if (!bed) {
     fan(p, heart(p));
     return;
@@ -495,58 +596,48 @@ function bedroom(p: P, kind: 'master' | 'bedroom' | 'kids' | 'guest', dressing: 
   const { side, s } = bed.spot;
   const w = bed.item.size[0];
   const rot = bed.spot.rot;
-  if (kind === 'kids') {
-    if (twin) p.against({ piece: of(role, [0.95]), gap: 0.03, front: 0.4, overWindow: true, sides: [side], score: (q) => -Math.abs(Math.abs(q.s - s) - 1.55) });
-    const ns = p.against({ piece: of(pick(p, 'nightstand'), [0.42]), sides: [side], score: (q) => -Math.abs(Math.abs(q.s - s) - w / 2 - 0.25), front: 0.2 });
-    if (ns) lampOn(p, ns.item);
-  } else {
-    for (const k of [1, -1]) {
-      const kindN = pick(p, 'nightstand');
-      const nw = lux(p) && kind === 'master' ? 0.62 : stand;
-      const at = p.on(side, s + k * (w / 2 + nw / 2 + 0.04), 0.23);
-      const n = p.try(of(kindN, [nw]), at, rot, { loose: true }) ?? p.try(of({ type: 'side-table', options: { style: 'drum' } }, [0.36, 0.36]), p.on(side, s + k * (w / 2 + 0.22), 0.22), rot, { loose: true });
-      if (n) lampOn(p, n);
-    }
-    if (!low(p)) p.try({ type: 'rug', size: [w + (lux(p) ? 1.5 : 1), lux(p) ? 2.2 : 1.7, 0.012] }, p.on(side, s, 1.55), rot, { soft: true, loose: true });
+  if (kind !== 'kids') for (const k of [1, -1]) {
+    const kindN = pick(p, 'nightstand');
+    const nw = lux(p) && kind === 'master' ? 0.62 : stand;
+    const n = p.try(of(kindN, [nw]), p.on(side, s + k * (w / 2 + nw / 2 + 0.04), 0.23), rot, { loose: true })
+      ?? p.try(of(kindN, [0.36, 0.36]), p.on(side, s + k * (w / 2 + 0.21), 0.2), rot, { loose: true })
+      ?? p.try(of({ type: 'side-table', options: { style: 'drum' } }, [0.32, 0.32]), p.on(side, s + k * (w / 2 + 0.19), 0.2), rot, { loose: true });
+    if (n) lampOn(p, n);
   }
-  if (/^bed$/.test(bed.item.type)) art(p, p.on(side, s, 0), w * 0.62, Math.max(1.35, bed.item.size[2] + 0.2), side);
+  if (!dressing) robeAt();
   const foot = p.on(side, s, bed.item.size[1] + 0.3);
-  if (lux(p) && kind !== 'kids') p.try(of(pick(p, 'bench'), [Math.min(1.5, w * 0.8), 0.42]), p.on(side, s, bed.item.size[1] + 0.27), rot);
-
-  if (!dressing) {
-    const face = pick(p, 'wardrobe');
-    const most = low(p) ? 2 : lux(p) ? 3 : 2.5;
-    let got = false;
-    for (const wide of [most, most * 0.85, most * 0.7, 1.35, 1.05, 0.85]) {
-      if (wide > most || got) continue;
-      got = !!p.against({ piece: of(face, [wide, 0.6, Math.min(p.height - 0.1, low(p) ? 2.1 : lux(p) ? 2.8 : 2.4)]), front: 0.55, score: (q) => (q.side.outer ? -0.4 : 0.5) + (entry ? -dist(q.at, entry) * 0.3 : 0) + (q.s - wide / 2 < 0.1 || q.side.length - q.s - wide / 2 < 0.1 ? 0.8 : 0) });
-    }
-  }
-  // Facing the bed: a television, a dressing table or a desk.
-  const facing = oppositeOf(p, side, mad(foot, side.n, p.reach(foot, side.n)));
-  const u = facing ? along(facing, foot) : 0;
   if (kind === 'kids') {
-    p.against({ piece: of(pick(p, 'desk'), [1.1, 0.55]), overWindow: true, front: 0.7, score: (q) => (hasWindow(q.side) ? 1.2 : 0) + Math.min(2, doorAway(p, q.at)) * 0.5, also: () => true }) && deskSet(p);
+    if (twin) p.against({ piece: of(role, [0.95]), gap: 0.03, front: 0.4, hold: false, overWindow: true, sides: [side], score: (q) => -Math.abs(Math.abs(q.s - s) - 1.55) });
+    const ns = p.against({ piece: of(pick(p, 'nightstand'), [0.42]), sides: [side], score: (q) => -Math.abs(Math.abs(q.s - s) - w / 2 - 0.25), front: 0.2, hold: false });
+    if (ns) lampOn(p, ns.item);
+  } else if (!low(p)) p.try({ type: 'rug', size: [w + (lux(p) ? 1.5 : 1), lux(p) ? 2.2 : 1.7, 0.012] }, p.on(side, s, 1.55), rot, { soft: true, loose: true });
+  if (bed.item.type === 'bed') art(p, p.on(side, s, 0), w * 0.62, Math.max(1.35, bed.item.size[2] + 0.2), side);
+  if (lux(p) && kind !== 'kids') p.try(of(pick(p, 'bench'), [Math.min(1.5, w * 0.8), 0.42]), p.on(side, s, bed.item.size[1] + 0.27), rot, { loose: true });
+
+  if (kind === 'kids') {
+    if (p.against({ piece: of(pick(p, 'desk'), [1.1, 0.55]), overWindow: true, front: 0.7, score: (q) => (hasWindow(q.side) ? 1.2 : 0) + Math.min(2, doorAway(p, q.at)) * 0.5 })) deskSet(p);
     p.against({ piece: { type: 'toy-storage', size: [1, 0.35, 0.85] }, front: 0.4, overWindow: true, score: (q) => Math.min(2, doorAway(p, q.at)) * 0.4 });
-    if (p.load < 0.4 && r.chance(0.5)) p.corner({ type: 'play-tent' }, (q) => Math.min(3, doorAway(p, q)));
+    if (p.load < 0.4 && r.chance(0.6)) p.corner({ type: 'play-tent' }, (q) => Math.min(3, doorAway(p, q)));
+    if (p.area > 15 && r.chance(0.6)) p.against({ piece: { type: 'bean-bag' }, gap: 0.2, front: 0.3, overWindow: true, score: (q) => (hasWindow(q.side) ? 1 : 0) + r.next() });
     if (!low(p)) p.try({ type: 'rug', size: [1.6, 1.6, 0.012], options: { shape: 'round' } }, foot, 0, { soft: true, loose: true });
     p.hang({ type: 'wall-shelf', options: { rows: 1, filled: true } }, 1.4, (q) => (q.side.outer ? -0.5 : 0.5) + r.next());
-  } else if (facing) {
-    const tv = lux(p) || (!low(p) && (kind === 'master' || r.chance(0.4)));
-    if (tv) {
-      const unit = p.against({ piece: of({ type: 'tv-unit', options: { base: 'float' } }, [lux(p) ? 2 : 1.4, 0.36, 0.3]), sides: [facing], front: 0.35, score: (q) => -Math.abs(q.s - u) });
-      if (unit) p.put({ type: 'tv', size: [lux(p) ? 1.45 : 1.1, 0.06, lux(p) ? 0.83 : 0.63] }, p.on(facing, unit.spot.s, 0.035), unit.spot.rot, true).z = 1;
+  } else {
+    // Facing the bed: a television, when there is wall for it.
+    const facing = oppositeOf(p, side, mad(foot, side.n, p.reach(foot, side.n)));
+    if (facing && (lux(p) || (!low(p) && (kind === 'master' || r.chance(0.4))))) {
+      const u = along(facing, foot);
+      const tw = lux(p) ? 1.45 : 1.1;
+      const unit = p.against({ piece: of({ type: 'tv-unit', options: { base: 'float' } }, [lux(p) ? 1.9 : 1.4, 0.36, 0.3]), sides: [facing], front: 0.35, hold: false, score: (q) => (windowAt(facing, q.s - tw / 2 - 0.05, q.s + tw / 2 + 0.05) || Math.abs(q.s - u) > 1.2 ? null : -Math.abs(q.s - u)) });
+      if (unit) p.put({ type: 'tv', size: [tw, 0.06, tw * 0.57] }, p.on(facing, unit.spot.s, 0.035), unit.spot.rot, true).z = 1;
     }
-  }
-  if (kind !== 'kids') {
     if (kind === 'master' || kind === 'guest' || r.chance(0.5)) {
       if (!dressing || !lux(p)) p.against({ piece: of(pick(p, 'dresser'), [low(p) ? 0.8 : 1]), front: 0.6, score: (q) => (q.side === side ? -1 : 0) + Math.min(1.5, doorAway(p, q.at)) * 0.5 + (q.side.outer ? 0.2 : 0) });
     } else if (p.against({ piece: of(pick(p, 'desk'), [1.1, 0.55]), front: 0.7, overWindow: true, score: (q) => (hasWindow(q.side) ? 1 : 0) + (q.side === side ? -1 : 0) })) deskSet(p);
-    if (!low(p) && p.load < 0.42) {
+    if (!low(p) && p.load < 0.42 && !(p.area > 23 && pair(p, bed.spot.at))) {
       // A chair to read in, by the window.
-      const ch = p.against({ piece: of(pick(p, 'armchair')), gap: 0.25, front: 0.35, overWindow: true, score: (q) => (hasWindow(q.side) ? 1.6 : 0) + Math.min(2, dist(q.at, bed!.spot.at)) * 0.4 + Math.min(1.5, doorAway(p, q.at)) * 0.4 - Math.min(q.s, q.side.length - q.s) * 0.4 });
+      const ch = p.against({ piece: of(pick(p, 'armchair')), gap: 0.25, front: 0.35, overWindow: true, score: (q) => (hasWindow(q.side) ? 1.6 : 0) + Math.min(2, dist(q.at, bed.spot.at)) * 0.4 + Math.min(1.5, doorAway(p, q.at)) * 0.4 - Math.min(q.s, q.side.length - q.s) * 0.4 });
       if (ch) {
-        const d = ch.spot.side.d;
+        const { d } = ch.spot.side;
         for (const k of [1, -1]) if (p.try(of(pick(p, 'floorLamp'), [0.4, 0.4]), mad(mad(ch.spot.at, d, k * 0.68), ch.spot.side.n, -0.18), ch.spot.rot, { loose: true })) break;
         if (lux(p)) for (const k of [1, -1]) if (p.try(of(pick(p, 'side'), [0.4, 0.4]), mad(ch.spot.at, d, k * 0.7), ch.spot.rot, { loose: true })) break;
       }
@@ -628,10 +719,11 @@ function kitchen(p: P): void {
   const fridgeOf = (): Piece => ({ type: 'fridge', options: { style: low(p) ? 'single' : lux(p) ? 'french' : 'double' }, size: low(p) ? [0.6, 0.66, 1.55] : lux(p) ? [0.92, 0.74, 1.85] : [0.72, 0.7, 1.78] });
   for (const q of pairs.slice(0, 14)) {
     const start = p.point0;
-    const place = (run: Run, a: number, b: number, tall: boolean, o: Record<string, string | boolean>): Item | null => {
+    const place = (run: Run, a: number, b: number, tall: boolean, o: Record<string, string | boolean>, corner = 'none'): Item | null => {
       const w = Math.min(7, b - a);
       const it = p.try({ type: 'kitchen-run', size: [w, 0.62, tall ? upperH : 1.04], options: { ...base, uppers: tall ? k.uppers : 'none', hood: tall ? k.hood : 'none', oven: !low(p), lights: tall, styled: true, ...o } }, p.on(run.side, (a + b) / 2, 0.315), turnTo(run.side.n));
-      if (it) p.reserve(it, 0.75);
+      // The corner of an L is taken by the other run, so nobody has to stand there.
+      if (it) p.reserve(it, 0.75, corner === 'left' ? 1.4 : 0, corner === 'right' ? 1.4 : 0);
       return it;
     };
     const { one, two } = q;
@@ -658,8 +750,8 @@ function kitchen(p: P): void {
       }
       // `right` along the side is the piece's left, because it looks into the room.
       const cornerOf = q.corner === 'right' ? 'left' : q.corner === 'left' ? 'right' : 'none';
-      const first = place(one, a, b, one.tall, { sink: one.tall ? 'middle' : sinkSide(one, a, b), hob: 'none', corner: cornerOf, hood: 'none' });
-      const second = first && place(two, c1, d1, two.tall, { sink: 'none', hob: 'middle', corner: 'none' });
+      const first = place(one, a, b, one.tall, { sink: one.tall ? 'middle' : sinkSide(one, a, b), hob: 'none', corner: cornerOf, hood: 'none' }, cornerOf);
+      const second = first && place(two, c1, d1, two.tall, { sink: 'none', hob: 'middle', corner: 'none' }, q.corner === 'right' ? 'right' : q.corner === 'left' ? 'left' : 'none');
       ok = !!second;
       if (ok && reserveEnd) {
         const edge = q.corner === 'left' ? c1 - fr.size![0] / 2 - 0.01 : d1 + fr.size![0] / 2 + 0.01;
@@ -710,7 +802,7 @@ function kitchen(p: P): void {
       if (done) break;
     }
   }
-  if (!p.items.some((i) => i.type === 'kitchen-island') && p.load < 0.32 && p.area > 11) dining(p, { most: 4, light: true });
+  if (!p.items.some((i) => i.type === 'kitchen-island') && p.load < 0.32 && p.area > 11) dining(p, { most: 4, least: 4, plain: true });
   if (!p.items.some((i) => i.type === 'pendant' || i.type === 'pendant-row')) p.try({ type: 'ceiling-light', options: { style: 'panel' }, size: [0.6, 0.6, 0.06] }, c, 0, { loose: true });
 }
 
@@ -789,7 +881,36 @@ function bath(p: P, master: boolean): void {
     }
     return;
   }
+  wetRoom(p, entry);
   void c;
+}
+
+/** A very small bath: the shower has no screen, so the whole floor can be used. */
+function wetRoom(p: P, entry: Vec2): void {
+  for (const [wd, front] of [[0.62, 0.42], [0.56, 0.3], [0.54, 0.2]] as const) {
+    const start = p.point0;
+    const wc = p.against({ piece: { type: 'wc', options: { style: low(p) ? 'close' : 'wall' }, size: [0.36, low(p) ? wd : 0.52, low(p) ? 0.78 : 0.42] }, gap: 0.01, flank: 0.06, front, hold: false, overWindow: true, step: 0.08, score: (q) => dist(q.at, entry) * 0.6 + (Math.min(q.s, q.side.length - q.s) < 0.32 ? 0.4 : 0) });
+    const basin = wc && p.against({ piece: { type: 'basin', options: { style: 'wall' }, size: [0.42, 0.34, 0.85] }, front: front - 0.05, hold: false, step: 0.08, score: (q) => -dist(q.at, entry) * 0.3 + (hasWindow(q.side) ? -0.6 : 0) });
+    if (!wc || !basin) {
+      p.back(start);
+      continue;
+    }
+    p.hang(of({ type: 'bath-mirror', options: { shape: 'rect' } }, [0.42, 0.03, 0.55]), 1.15, (q) => (q.side === basin.spot.side && Math.abs(q.s - basin.spot.s) < 0.14 ? 1 : null));
+    // The shower goes where most floor is left.
+    let best: { at: Vec2; rot: number; k: number } | null = null;
+    for (const side of p.sides) for (let s = 0.4; s <= side.length - 0.4; s += 0.1) {
+      const at = p.on(side, s, 0.4);
+      const ring = p.ring(at, 0.78, 0.78, 0);
+      if (!p.fits(ring, 0, 2, 'things') || side.gaps.some((g) => (g.kind !== 'window' || g.sill < 1.4) && s > g.s0 - 0.2 && s < g.s1 + 0.2)) continue;
+      const k = dist(at, entry) + Math.min(1, dist(at, wc.item.position)) * 0.5;
+      if (!best || k > best.k) best = { at, rot: turnTo(side.n), k };
+    }
+    if (best) p.try({ type: 'shower', size: [0.78, 0.78, 2.05], options: { style: 'none', rain: false } }, best.at, best.rot, { soft: 'things', loose: true });
+    const at = best?.at ?? wc.item.position;
+    p.hang({ type: 'geyser', size: [0.34, 0.34, 0.42] }, Math.min(p.height - 0.6, 2.1), (q) => -dist(q.at, at));
+    p.hang({ type: 'towel-rail', size: [0.45, 0.09, 0.1] }, 1.25, (q) => Math.min(1, dist(q.at, at)) - Math.min(1.5, dist(q.at, entry)) * 0.2);
+    return;
+  }
 }
 
 function plantSmall(p: P): void {
@@ -837,9 +958,16 @@ function hall(p: P, foyer: boolean): void {
     p.try({ type: 'rug', size: alongX ? [Math.min(2, long * 0.5), narrow * 0.55, 0.012] : [narrow * 0.55, Math.min(2, long * 0.5), 0.012] }, heart(p), 0, { soft: true, loose: true });
     if (!low(p)) pendant(p, lux(p) ? { type: 'chandelier', options: { style: r.pick(['ring', 'bubble', 'sputnik']) } } : pick(p, 'diningLight').type === 'pendant-row' ? { type: 'pendant', options: { style: 'globe' } } : pick(p, 'diningLight'), heart(p), 2.2, lux(p) ? [0.9, 0.9] : [0.36, 0.36]);
   } else if (narrow > 2.4 && lux(p) && long > 5) {
-    // A wide gallery holds a bench and two chairs.
-    const n = Math.min(3, Math.floor(long / 4));
-    for (let i = 0; i < n; i++) p.against({ piece: r.chance(0.5) ? of(pick(p, 'armchair')) : of(pick(p, 'bench'), [1.4, 0.45]), gap: 0.04, front: 0.9, overWindow: true, score: (q) => Math.min(2, doorAway(p, q.at)) + (hasWindow(q.side) ? 0.8 : 0) - p.items.filter((x) => /armchair|bench|lounge|accent/.test(x.type) && dist(x.position, q.at) < 1.8).length * 0.8 });
+    // A wide gallery holds benches, chairs and pieces of art.
+    const taken = (q: Vec2): number => p.items.filter((x) => /armchair|bench|lounge|accent|console|sculpture/.test(x.type) && dist(x.position, q) < 2.2).length;
+    if (p.area > 26) pair(p);
+    const n = clamp(Math.floor(p.area / 11), 1, 4);
+    for (let i = 0; i < n; i++) {
+      const art0 = i % 2 === 1;
+      const piece: Piece = art0 ? { type: 'sculpture', options: { style: r.pick(['ring', 'stack', 'knot', 'totem']) }, size: [0.5, 0.42, r.range(1.1, 1.6)], z: 0 } : of(pick(p, 'bench'), [1.4, 0.45]);
+      const got = p.against({ piece, gap: 0.05, front: 0.9, hold: false, overWindow: true, score: (q) => Math.min(2, doorAway(p, q.at)) + (hasWindow(q.side) ? 0.6 : 0) - taken(q.at) * 1.5 + r.next() * 0.3 });
+      if (got && !art0) art(p, p.on(got.spot.side, got.spot.s, 0), 1.2, 1.3, got.spot.side);
+    }
   }
   if (!foyer && long > 3 && !low(p)) {
     const c = heart(p);
@@ -863,7 +991,8 @@ function study(p: P): void {
       const desk = p.try(of(pick(p, 'desk'), [lux(p) ? 1.8 : 1.4, 0.7], { drawers: 'both' }), c, turnTo(mul(s.n, -1)));
       if (!desk) continue;
       deskSet(p);
-      p.against({ piece: of(pick(p, 'shelf'), [Math.min(s.length - 0.3, lux(p) ? 3 : 1.8), 0.32, Math.min(p.height - 0.3, 2.3)]), sides: [s], score: (q) => -Math.abs(q.s - s.length / 2) });
+      const books = (w: number, sides?: Side[]): boolean => !!p.against({ piece: of(pick(p, 'shelf'), [w, 0.32, Math.min(p.height - 0.3, 2.3)]), sides, front: sides ? 0 : 0.5, score: (q) => -Math.abs(q.s - q.side.length / 2) + (sides ? 0 : q.side.length * 0.3) });
+      if (!books(Math.min(s.length - 0.3, lux(p) ? 3 : 1.8), [s]) && !books(lux(p) ? 2.2 : 1.5) && !books(1)) books(0.7);
       const chair = pick(p, 'armchair');
       for (const k of lux(p) ? [-1, 1] : [0]) p.try(of(chair), mad(p.on(s, s.length / 2 + k * 0.6, 0), s.n, 2.75), turnTo(mul(s.n, -1)));
       done = true;
@@ -940,13 +1069,14 @@ function garage(p: P): void {
   const deep = p.reach(p.on(s, m, 0.05), s.n);
   const two = g.s1 - g.s0 > 4.2;
   const kinds = lux(p) ? ['suv', 'sport', 'sedan'] : ['hatch', 'suv', 'sedan'];
-  const l = clamp(deep - 1.1, 3.6, 4.7);
+  const l = clamp(deep - 0.75, 3.4, 4.7);
   for (const k of two ? [-1, 1] : [0]) {
-    const style = p.r.pick(kinds);
-    p.try({ type: 'car', size: [style === 'hatch' ? 1.68 : 1.86, Math.min(l, style === 'hatch' ? 3.8 : 4.6), style === 'suv' ? 1.68 : 1.46], options: { style }, materials: carPaint(p.r) }, p.on(s, m + k * (g.s1 - g.s0) * 0.26, 0.55 + l / 2), turnTo(mul(s.n, -1)));
+    const style = l < 3.9 ? 'hatch' : p.r.pick(kinds);
+    const long = Math.min(l, style === 'hatch' ? 3.8 : 4.6);
+    p.try({ type: 'car', size: [style === 'hatch' ? 1.68 : 1.86, long, style === 'suv' ? 1.68 : 1.46], options: { style }, materials: carPaint(p.r) }, p.on(s, m + k * (g.s1 - g.s0) * 0.26, Math.min(0.55, (deep - long) * 0.4) + long / 2), turnTo(mul(s.n, -1)), { soft: 'things' });
   }
   p.against({ piece: { type: 'bookshelf', size: [1.6, 0.4, 1.9], options: { style: 'metal' } }, front: 0.3, score: (q) => dist(q.at, p.on(s, m, 0)) * 0.3 });
-  p.against({ piece: { type: 'bicycle' }, front: 0, overWindow: true, score: (q) => dist(q.at, p.on(s, m, 0)) * 0.2 });
+  p.against({ piece: { type: 'bicycle' }, sideways: true, gap: 0.08, overWindow: true, score: (q) => dist(q.at, p.on(s, m, 0)) * 0.2 });
   if (!low(p)) p.hang({ type: 'ev-charger' }, 1.1, (q) => -Math.abs(dist(q.at, p.on(s, m, 0)) - 3));
 }
 
@@ -1054,20 +1184,58 @@ function stairs(p: P, top: boolean): void {
   if (top && !low(p) && p.height < 5) pendant(p, { type: 'chandelier', options: { style: p.r.pick(['bubble', 'ring', 'crystal']) } }, heart(p), Math.max(0.6, p.height - 2), [0.7, 0.7]);
 }
 
+/** A lamp for rooms that have none yet. Better rooms have spots in the ceiling itself. */
+function lights(p: P, type: RoomType): void {
+  const plain = /^(garage|store|utility)$/.test(type);
+  if (p.height > 5 || (!low(p) && !plain) || (low(p) && type === 'living')) return;
+  if (p.items.some((i) => /^(ceiling-light|pendant|chandelier|track-light)/.test(i.type) || (i.type === 'ceiling-fan' && i.options?.lit))) return;
+  const b = bounds(p.region.outer);
+  const w = b.maxX - b.minX;
+  const d = b.maxY - b.minY;
+  const n = clamp(Math.round(Math.max(w, d) / 4), 1, 3);
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const at = w > d ? { x: b.minX + w * t, y: b.minY + d / 2 } : { x: b.minX + w / 2, y: b.minY + d * t };
+    if (!pointInRegion(at, p.region)) continue;
+    if (plain) p.try({ type: 'ceiling-light', options: { style: 'bar' }, size: [1.1, 0.12, 0.06] }, at, w > d ? 0 : 90, { loose: true });
+    else p.try({ type: 'ceiling-light', options: { style: 'disc' }, size: [0.3, 0.3, 0.07] }, at, 0, { loose: true });
+  }
+}
+
 // ---------- open to the air ----------
+
+/** A plant for a corner, as large as the corner allows. */
+function pot(p: P, style: string, sizes: readonly [number, number][], kind = 'round'): Item | null {
+  for (const [w, h] of sizes) {
+    const it = p.corner({ type: 'potted-plant', options: { style, pot: kind }, size: [w, w, h] }, () => p.r.next());
+    if (it) return it;
+  }
+  return null;
+}
 
 function court(p: P): void {
   const { r } = p;
   const c = heart(p);
-  const big = p.area > 14;
+  const b = bounds(p.region.outer);
+  const least = Math.min(b.maxX - b.minX, b.maxY - b.minY);
+  const big = least > 3.2;
   const middle = r.pick(['tree', 'fountain', 'tulsi'] as const);
-  if (middle === 'tree') p.try({ type: 'tree', size: [big ? 3 : 2.2, big ? 3 : 2.2, big ? 4.4 : 3.4], options: { style: r.pick(['frangipani', 'multi', 'flower']) } }, c, r.range(0, 360), { soft: true, loose: true });
-  else if (middle === 'fountain') p.try({ type: 'fountain', size: big ? [1.8, 1.8, 1.5] : [1.2, 1.2, 0.9], options: { style: r.pick(['tier', 'bowl', 'sphere']) } }, c, 0);
-  else p.try({ type: 'tulsi', size: big ? [0.9, 0.9, 1.7] : [0.6, 0.6, 1.35] }, c, 0);
-  p.corner({ type: 'potted-plant', options: { style: 'areca', pot: 'round' }, size: [0.8, 0.8, 1.7] }, () => r.next());
-  p.corner({ type: 'potted-plant', options: { style: 'monstera', pot: 'cube' }, size: [0.7, 0.7, 1] }, () => r.next());
-  p.corner({ type: 'planter', options: { style: 'mixed' }, size: [1, 0.4, 0.8] }, () => r.next());
-  if (big) p.against({ piece: { type: 'garden-bench', options: { style: 'stone' } }, front: 0.5, overWindow: true, score: () => r.next() });
+  const water = r.pick(['tier', 'bowl', 'sphere']);
+  if (middle === 'fountain') for (const k of [Math.min(2, least * 0.45), 1.2, 0.9]) if (p.try({ type: 'fountain', size: [k, k, k * 0.8], options: { style: water } }, c, 0)) break;
+  if (middle === 'tulsi') for (const k of [big ? 0.9 : 0.6, 0.5]) if (p.try({ type: 'tulsi', size: [k, k, k * 1.4 + 0.45] }, c, 0)) break;
+  const along0 = b.maxY - b.minY > b.maxX - b.minX;
+  const spot = !p.items.length ? c : along0 ? { x: c.x + least * 0.24, y: b.minY + (b.maxY - b.minY) * 0.2 } : { x: b.minX + (b.maxX - b.minX) * 0.2, y: c.y + least * 0.24 };
+  if (!p.items.length || (big && p.area > 18)) {
+    const t = p.try({ type: 'tree', size: big ? [2.8, 2.8, 4.4] : [2, 2, 3.4], options: { style: r.pick(['frangipani', 'multi', 'flower']) } }, spot, r.range(0, 360), { soft: true, loose: true });
+    if (t && spot !== c) p.try({ type: 'flower-bed', size: [1.4, 0.8, 0.4], options: { style: 'mixed' } }, spot, along0 ? 90 : 0, { loose: true });
+  }
+  pot(p, 'areca', [[0.8, 1.8], [0.5, 1.4], [0.4, 1.1]]);
+  pot(p, 'monstera', [[0.7, 1], [0.5, 0.8], [0.4, 0.7]], 'cube');
+  pot(p, 'fern', [[0.6, 0.7], [0.45, 0.6]]);
+  if (big) {
+    p.against({ piece: { type: 'garden-bench', options: { style: 'stone' }, size: [1.4, 0.45, 0.45] }, front: 0.4, overWindow: true, score: () => r.next() }) ?? p.try({ type: 'garden-bench', options: { style: 'stone' }, size: [1.4, 0.45, 0.45] }, along0 ? { x: c.x, y: b.maxY - 0.7 } : { x: b.maxX - 0.7, y: c.y }, along0 ? 0 : -90, { loose: true });
+    for (const [u, v] of [[0.12, 0.35], [0.88, 0.65]] as const) p.try({ type: 'garden-light', options: { style: 'bollard' }, size: [0.12, 0.12, 0.55] }, { x: b.minX + (b.maxX - b.minX) * u, y: b.minY + (b.maxY - b.minY) * v }, 0, { loose: true });
+  }
 }
 
 function terrace(p: P, wet: boolean): void {
@@ -1127,11 +1295,21 @@ export function balcony(p: P): void {
   const b = bounds(p.region.outer);
   const wide = b.maxX - b.minX > b.maxY - b.minY;
   const c = heart(p);
-  const ends = wide ? [{ x: b.minX + 0.6, y: c.y }, { x: b.maxX - 0.6, y: c.y }] : [{ x: c.x, y: b.minY + 0.6 }, { x: c.x, y: b.maxY - 0.6 }];
-  const [one, two] = r.shuffle(ends);
-  const seat0 = p.try({ type: r.pick(['accent-chair', 'armchair']), size: [0.62, 0.66, 0.78] }, one!, wide ? (one!.x < c.x ? 90 : -90) : one!.y < c.y ? 180 : 0, { loose: true });
-  if (seat0) p.try({ type: 'side-table', options: { style: 'drum' }, size: [0.36, 0.36, 0.45] }, mad(one!, norm(sub(c, one!)), 0.62), 0, { loose: true });
-  p.try({ type: 'potted-plant', options: { style: r.pick(['areca', 'monstera', 'fig']), pot: 'round' }, size: [0.55, 0.55, 1.15] }, two!, 0, { loose: true });
+  const long = wide ? b.maxX - b.minX : b.maxY - b.minY;
+  const across = wide ? b.maxY - b.minY : b.maxX - b.minX;
+  // Along the balcony from one end, and away from its middle line.
+  const at = (end: number, u: number, v: number): Vec2 => (wide ? { x: end > 0 ? b.maxX - u : b.minX + u, y: c.y + v } : { x: c.x + v, y: end > 0 ? b.maxY - u : b.minY + u });
+  const look = (end: number): number => (wide ? (end > 0 ? -90 : 90) : end > 0 ? 0 : 180);
+  const [one, two] = r.chance(0.5) ? [1, -1] : [-1, 1];
+  const chair = { type: r.pick(['accent-chair', 'armchair']), size: [0.6, 0.64, 0.78] as const };
+  const shifts = across > 1 ? [0, 0.14, -0.14, 0.24, -0.24] : [0];
+  seats: for (const u of [0.45, 0.4]) for (const v of shifts) {
+    if (!p.try(chair, at(one!, u, v), look(one!), { loose: true })) continue;
+    if (p.try({ type: 'side-table', options: { style: 'drum' }, size: [0.36, 0.36, 0.45] }, at(one!, u + 0.6, v), 0, { loose: true }) && long > 3.4) p.try(chair, at(one!, u + 1.2, v), look(-one!), { loose: true });
+    break seats;
+  }
+  for (const v of shifts) if (p.try({ type: 'potted-plant', options: { style: r.pick(['areca', 'monstera', 'fig']), pot: 'round' }, size: [0.5, 0.5, 1.15] }, at(two!, 0.36, v), 0, { loose: true })) break;
+  if (long > 4.5) for (const v of shifts) if (p.try({ type: 'potted-plant', options: { style: 'snake', pot: 'round' }, size: [0.34, 0.34, 0.7] }, at(two!, 0.86, v), 0, { loose: true })) break;
 }
 
 function verandah(p: P): void {
@@ -1246,6 +1424,7 @@ export function furnishRoom(p: Project, levelId: Id, roomId: Id, o: FurnishOptio
     case 'verandah': verandah(pl); break;
     default: break;
   }
+  if (room.open !== 'sky' && !/^(terrace|balcony|verandah)$/.test(type)) lights(pl, type);
   return pl.items;
 }
 

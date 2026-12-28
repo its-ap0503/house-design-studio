@@ -509,7 +509,11 @@ function score(cells: readonly Cell[], s: State, task: Task): number {
       else if (sides > 1) cost -= r.type === 'living' ? 3 : 1.5;
     } else if (r.type === 'bath' && sun < 0.6) cost += 3;
     else if (r.type === 'stair' && sun < 0.6) cost += 2;
-    if (r.type === 'garage' && frontage < 2.5) cost += 70;
+    if (r.type === 'garage') {
+      if (frontage < 2.5) cost += 70;
+      const deep = r.cells[0]!.rect.y1 - r.cells[0]!.rect.y0;
+      if (deep < 5) cost += (5 - deep) * 22;
+    }
 
     // A room should get about the space it asked for.
     if (r.want) {

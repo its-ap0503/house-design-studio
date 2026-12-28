@@ -50,7 +50,8 @@ export interface Piece {
 
 interface Standing {
   item: Item | null;
-  ring: Vec2[];
+  /** The floor it covers. Corner sofas have two parts. */
+  rings: Vec2[][];
   z0: number;
   z1: number;
   /** Chairs and other things that are easily moved do not close a way. */
@@ -79,8 +80,10 @@ export interface Want {
   loose?: boolean;
   /** Higher is better; null rules a spot out. */
   score: (p: Spot) => number | null;
-  /** Checked after the piece itself fits. */
-  also?: (p: Spot) => boolean;
+  /** Keeps the floor in front free afterwards. On unless it is set to false. */
+  hold?: boolean;
+  /** Stands with its side to the wall, such as a bicycle. */
+  sideways?: boolean;
   step?: number;
 }
 
@@ -184,10 +187,12 @@ export class Placer {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (!free.some((q) => pointInRegion(this.point(i, j), q))) this.grid.block[j * w + i] = 1;
     for (const s of o.sides) for (const g of s.gaps) {
       if (g.kind === 'window') continue;
+      const cars = openingStyle(g.opening.style).group === 'Garage doors';
       const wide = g.s1 - g.s0;
       const m = (g.s0 + g.s1) / 2;
       const deep = g.swings ? Math.max(0.75, wide / Math.max(1, openingStyle(g.opening.style).leaves)) + 0.05 : g.kind === 'void' ? 0.6 : 0.55;
-      if (openingStyle(g.opening.style).group !== 'Garage doors') this.zones.push(this.strip(s, g.s0 - 0.04, g.s1 + 0.04, 0, deep));
+      if (cars) continue;
+      this.zones.push(this.strip(s, g.s0 - 0.04, g.s1 + 0.04, 0, deep));
       const cells: number[] = [];
       for (const away of [BODY + 0.02, 0.45, 0.6]) for (let u = -wide / 2 + 0.2; u <= wide / 2 - 0.19; u += 0.1) cells.push(...this.cellAt(this.on(s, m + u, away)));
       if (cells.length) this.gates.push(cells);
@@ -268,15 +273,17 @@ export class Placer {
   }
 
   /** Whether a rectangle lies in the room and touches nothing. */
-  fits(ring: readonly Vec2[], z0 = 0, z1 = 2, soft = false): boolean {
+  fits(ring: readonly Vec2[], z0 = 0, z1 = 2, soft: boolean | 'things' = false): boolean {
     const c = ring.reduce((s, p) => add(s, mul(p, 1 / ring.length)), { x: 0, y: 0 });
     const small = ring.map((p) => mad(p, norm(sub(c, p)), TOL * 1.5));
     if (!small.every((p) => pointInRegion(p, this.region))) return false;
     for (const r of [this.region.outer, ...this.region.holes]) for (const p of r) if (pointInRing(p, small)) return false;
-    if (soft) return true;
-    if (z0 < 1.95) for (const z of this.zones) if (convexOverlap(ring, z, TOL)) return false;
-    if (z0 < 1.2) for (const z of this.keep) if (convexOverlap(ring, z, TOL)) return false;
-    return !this.things.some((t) => t.z0 < z1 - 0.01 && t.z1 > z0 + 0.01 && convexOverlap(ring, t.ring, TOL));
+    if (soft === true) return true;
+    if (!soft) {
+      if (z0 < 1.95) for (const z of this.zones) if (convexOverlap(ring, z, TOL)) return false;
+      if (z0 < 1.2) for (const z of this.keep) if (convexOverlap(ring, z, TOL)) return false;
+    }
+    return !this.things.some((t) => t.z0 < z1 - 0.01 && t.z1 > z0 + 0.01 && t.rings.some((q) => convexOverlap(ring, q, TOL)));
   }
 
   /** Whether every way in still leads to every other one. */
@@ -318,20 +325,27 @@ export class Placer {
     }
   }
 
+  private parts(it: Item): Vec2[][] {
+    const [w, d] = it.size;
+    if (it.type !== 'sofa-corner') return [this.ring(it.position, w, d, it.rotation)];
+    const part = (x: number, y: number, a: number, b: number): Vec2[] => this.ring(add(it.position, rotate({ x, y }, rad(it.rotation))), a, b, it.rotation);
+    return [part(0, (d - 0.97) / 2, w, 0.97), part((it.options?.side === 'left' ? -1 : 1) * (w / 2 - 0.5), 0, 1, d)];
+  }
+
   private mark(it: Item, loose: boolean): Standing {
     const def = itemDef(it.type);
     const ceiling = def?.mount === 'ceiling';
     const z0 = ceiling ? this.height - it.z - it.size[2] : it.z;
-    const t: Standing = { item: it, ring: this.ring(it.position, it.size[0], it.size[1], it.rotation), z0, z1: ceiling ? this.height : it.z + it.size[2], loose };
+    const t: Standing = { item: it, rings: this.parts(it), z0, z1: ceiling ? this.height : it.z + it.size[2], loose };
     if (def?.flat) return t;
     this.things.push(t);
-    if (!loose && z0 < 1.2) this.stamp(t.ring, 1);
+    if (!loose && z0 < 1.2) for (const q of t.rings) this.stamp(q, 1);
     return t;
   }
 
   private remove(t: Standing): void {
     this.things.splice(this.things.indexOf(t), 1);
-    if (!t.loose && t.z0 < 1.2) this.stamp(t.ring, -1);
+    if (!t.loose && t.z0 < 1.2) for (const q of t.rings) this.stamp(q, -1);
     const i = this.items.indexOf(t.item!);
     if (i >= 0) this.items.splice(i, 1);
   }
@@ -378,13 +392,13 @@ export class Placer {
   }
 
   /** Puts a piece down when it fits and people can still get past. */
-  try(p: Piece, at: Vec2, rot: number, opts: { loose?: boolean; grow?: number; soft?: boolean } = {}): Item | null {
+  try(p: Piece, at: Vec2, rot: number, opts: { loose?: boolean; grow?: number; soft?: boolean | 'things' } = {}): Item | null {
     const [w, d, h] = this.sizeOf(p);
     const def = itemDef(p.type);
     const ceiling = def?.mount === 'ceiling';
     const z = p.z ?? def?.z ?? 0;
     const z0 = ceiling ? this.height - z - h : z;
-    if (!this.fits(this.ring(at, w, d, rot, opts.grow ?? 0), z0, ceiling ? this.height : z + h, opts.soft || def?.flat)) return null;
+    if (!this.fits(this.ring(at, w, d, rot, opts.grow ?? 0), z0, ceiling ? this.height : z + h, def?.flat || opts.soft)) return null;
     const it = this.make(p, at, rot);
     const t = this.mark(it, Boolean(opts.loose));
     if (!def?.flat && !opts.loose && z0 < 1.2 && !this.flows()) {
@@ -395,16 +409,32 @@ export class Placer {
     return it;
   }
 
-  /** Keeps the floor in front of a piece free for good. */
-  reserve(it: Item, deep: number): void {
-    const back = rotate({ x: 0, y: 1 }, rad(it.rotation));
-    const c = mad(it.position, back, -(it.size[1] + deep) / 2);
-    this.keep.push(this.ring(c, it.size[0] - 0.04, deep, it.rotation));
+  /** Keeps the floor in front of a piece free for good. `left` and `right` leave out a part at its ends. */
+  reserve(it: Item, deep: number, left = 0, right = 0): void {
+    const q = rotate({ x: (left - right) / 2, y: -(it.size[1] + deep) / 2 }, rad(it.rotation));
+    const w = it.size[0] - 0.04 - left - right;
+    if (w > 0.1) this.keep.push(this.ring(add(it.position, q), w, deep, it.rotation));
+  }
+
+  /** Keeps a piece of floor free for good, such as the view from a sofa to the television. */
+  hold(ring: Vec2[]): void {
+    this.keep.push(ring);
+  }
+
+  /** Whether there is wall, and not a door or an open edge, right behind a point at the edge of the room. */
+  wallAt(p: Vec2): boolean {
+    return this.sides.some((s) => {
+      const q = sub(p, s.p0);
+      const u = dot(q, s.d);
+      return Math.abs(dot(q, s.n)) < 0.05 && u > -0.02 && u < s.length + 0.02 && !s.gaps.some((g) => (g.kind !== 'window' || g.sill < 0.3) && u > g.s0 && u < g.s1);
+    });
   }
 
   /** Finds the best place against a wall. */
   against(want: Want): { item: Item; spot: Spot } | null {
-    const [w, d, h] = this.sizeOf(want.piece);
+    const [sx, sy, h] = this.sizeOf(want.piece);
+    const [w, d] = want.sideways ? [sy, sx] : [sx, sy];
+    const turn = want.sideways ? 90 : 0;
     const def = itemDef(want.piece.type);
     const z = want.piece.z ?? def?.z ?? 0;
     const gap = want.gap ?? 0.015;
@@ -433,12 +463,11 @@ export class Placer {
       if (!this.fits(ring, z, z + h)) continue;
       if (want.front) {
         const front = this.ring(mad(p.at, p.side.n, (d + want.front) / 2), w - 0.06, want.front, p.rot);
-        if (!this.fits(front, 0, 1, true) || this.things.some((t) => !t.loose && t.z0 < 1 && convexOverlap(front, t.ring, TOL))) continue;
+        if (!this.fits(front, 0, 1, true) || this.things.some((t) => !t.loose && t.z0 < 1 && t.rings.some((q) => convexOverlap(front, q, TOL)))) continue;
       }
-      if (want.also && !want.also(p)) continue;
-      const item = this.try(want.piece, p.at, p.rot, { loose: want.loose });
+      const item = this.try(want.piece, p.at, p.rot + turn, { loose: want.loose });
       if (!item) continue;
-      if (want.front) this.reserve(item, want.front);
+      if (want.front && want.hold !== false) this.reserve(item, want.front);
       return { item, spot: p };
     }
     return null;
@@ -454,6 +483,7 @@ export class Placer {
       const a = norm(sub(ring[(i + ring.length - 1) % ring.length]!, v));
       const b = norm(sub(ring[(i + 1) % ring.length]!, v));
       if (cross(b, a) < 0.5) continue;
+      if (this.sides.length && !(this.wallAt(mad(v, a, w / 2)) && this.wallAt(mad(v, b, d / 2)))) continue;
       const at = add(v, add(mul(a, w / 2 + inset), mul(b, d / 2 + inset)));
       spots.push({ at, k: score(at) });
     }
@@ -483,7 +513,7 @@ export class Placer {
 
   /** Share of the floor that is taken. */
   get load(): number {
-    return this.things.filter((t) => t.z0 < 1).reduce((s, t) => s + dist(t.ring[0]!, t.ring[1]!) * dist(t.ring[1]!, t.ring[2]!), 0) / Math.max(0.1, this.area);
+    return this.things.filter((t) => t.z0 < 1).reduce((s, t) => s + t.rings.reduce((q, g) => q + dist(g[0]!, g[1]!) * dist(g[1]!, g[2]!), 0), 0) / Math.max(0.1, this.area);
   }
 
   nearest(p: Vec2, re: RegExp): Item | null {
