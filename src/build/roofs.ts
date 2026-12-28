@@ -47,6 +47,8 @@ export interface RoofFinish {
   /** Compass: degrees clockwise from plan up to true north. */
   north: number;
   south: boolean;
+  /** Outlines of open courts that a flat roof leaves free. */
+  courts?: readonly Vec2[][];
 }
 
 export function buildRoof(set: PartSet, roof: Roof, base: number, slab: number, fin: RoofFinish, ground: number): void {
@@ -60,7 +62,8 @@ function buildFlat(set: PartSet, roof: Roof, base: number, slab: number, fin: Ro
   const outline = over > 0.01 ? offsetRing(polygon, over) : polygon;
   const id = roof.id;
   const top = base + 0.004;
-  flat(set.mesh('roof', roof.material, id), outline, [], top, true);
+  const courts = (fin.courts ?? []).filter((c) => c.every((p) => pointInRing(p, outline)));
+  flat(set.mesh('roof', roof.material, id), outline, courts, top, true);
   if (over > 0.01) {
     const t = Math.max(slab, roof.thickness);
     const under = base - t;
@@ -79,14 +82,22 @@ function buildFlat(set: PartSet, roof: Roof, base: number, slab: number, fin: Ro
       prism(set.mesh('roof', fin.trim, id), offsetRing(outline, 0.025), base + h, base + h + 0.05, 0, [offsetRing(outline, -th - 0.025)]);
     }
   }
+  for (const court of courts) {
+    // A low kerb keeps rain on the roof out of the court.
+    const kerb = Math.max(0.16, Math.min(h, 0.45));
+    const back = offsetRing(court, 0.13);
+    edges(set.mesh('roof', fin.wall, id), court, base - Math.max(slab, 0.1), base + kerb, true);
+    edges(set.mesh('roof', fin.wall, id), back, base, base + kerb);
+    prism(set.mesh('roof', fin.trim, id), offsetRing(court, 0.155), base + kerb, base + kerb + 0.05, 0, [offsetRing(court, -0.025)]);
+  }
   const b = bounds(polygon);
   const c = centroid(polygon);
-  if (roof.solar) solarRacks(set, roof, polygon, top, fin);
+  if (roof.solar) solarRacks(set, roof, polygon, top, fin, courts);
   if (roof.skylights) {
     const n = roof.skylights;
     for (let i = 0; i < n; i++) {
       const p = { x: b.minX + ((b.maxX - b.minX) * (i + 1)) / (n + 1), y: c.y };
-      if (!pointInRing(p, polygon) || distanceToRing(p, polygon) < 0.9) continue;
+      if (!pointInRing(p, polygon) || distanceToRing(p, polygon) < 0.9 || courts.some((q) => pointInRing(p, q) || distanceToRing(p, q) < 0.8)) continue;
       set.mesh('roof', 'gunmetal', id).box(p.x, top, -p.y, 1.1, 0.22, 1.1, { r: 0.01 });
       set.mesh('roof', 'glass-grey', id).box(p.x, top + 0.22, -p.y, 1.0, 0.02, 1.0);
     }
@@ -309,7 +320,7 @@ function onPlane(
   }
 }
 
-function solarRacks(set: PartSet, roof: Roof, polygon: Vec2[], top: number, fin: RoofFinish): void {
+function solarRacks(set: PartSet, roof: Roof, polygon: Vec2[], top: number, fin: RoofFinish, courts: readonly Vec2[][]): void {
   const north = (fin.north * Math.PI) / 180;
   const k = fin.south ? 1 : -1;
   // Panels lean towards the equator.
@@ -325,7 +336,7 @@ function solarRacks(set: PartSet, roof: Roof, polygon: Vec2[], top: number, fin:
   for (let vv = Math.max(...vs) - 1.4; vv > Math.min(...vs) + 1.2 && left > 0; vv -= pitch) {
     for (let uu = Math.min(...us) + 1; uu < Math.max(...us) - 0.8 && left > 0; uu += w + 0.03) {
       const p = { x: side.x * uu + up.x * vv, y: side.y * uu + up.y * vv };
-      if (!pointInRing(p, polygon) || distanceToRing(p, polygon) < 0.95) continue;
+      if (!pointInRing(p, polygon) || distanceToRing(p, polygon) < 0.95 || courts.some((q) => pointInRing(p, q) || distanceToRing(p, q) < 0.95)) continue;
       const n: Vec3 = [-up.x * Math.sin(tilt), Math.cos(tilt), up.y * Math.sin(tilt)];
       const v: Vec3 = [up.x * Math.cos(tilt), Math.sin(tilt), -up.y * Math.cos(tilt)];
       const rise = 0.35 + (Math.sin(tilt) * h) / 2;

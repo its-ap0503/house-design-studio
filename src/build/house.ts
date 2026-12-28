@@ -4,7 +4,7 @@ import { type LevelGeom, type WallFace, type WallGeom, levelGeom, topSlabOf } fr
 import {
   type Region, bounds, ccw, intersect, offsetRegions, pointInRegion, rectRing, region, simplifyRing, subtract, unionRegions, unionRings,
 } from '@/geometry/polygon';
-import { add, clamp, cross, dist, dot, mad, mul, norm, perp, sub } from '@/geometry/vec';
+import { add, clamp, cross, dist, dot, fromAngle, mad, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import type {
   Beam, Column, Entity, Footing, Id, Item, Level, MaterialRef, Opening, Project, Railing, Roof, Room, Slab, Stair, Vec2, Vec3,
 } from '@/model/types';
@@ -75,11 +75,9 @@ export function houseContext(project: Project): HouseContext {
       }
       for (const r of geoms[i - 1]!.rooms) if (r.room?.open === 'sky') cuts.push(...offsetRegions([r.region], 0.02).map((x) => x.outer));
     }
-    if (i < levels.length) {
-      for (const r of geoms[i]!.rooms) if (r.room?.open === 'below') cuts.push(r.region.outer);
-      // An open court stays open all the way up.
-      for (let k = 0; k < i - 1; k++) for (const r of geoms[k]!.rooms) if (r.room?.open === 'sky') cuts.push(r.region.outer);
-    }
+    if (i < levels.length) for (const r of geoms[i]!.rooms) if (r.room?.open === 'below') cuts.push(r.region.outer);
+    // An open court stays open all the way up.
+    for (let k = 0; k < i - 1; k++) for (const r of geoms[k]!.rooms) if (r.room?.open === 'sky') cuts.push(r.region.outer);
     const hole = cuts.length ? unionRings(cuts) : [];
     voids.push(hole);
     const under = geoms[i - 1]?.footprint ?? [];
@@ -774,41 +772,38 @@ function buildStairEntity(ctx: HouseContext, s: Stair): Chunk {
   if (above && upper && s.railing !== 'none' && !outsideHouse) {
     const g = new MeshBuilder('rail');
     const ring = simplifyRing(ccw(layout.void));
-    guardRing(g, ring, above.elevation, upper, s.railing, (p, q) => {
-      const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-      const [a, c] = layout.arrival;
-      const d = norm(sub(c, a));
-      return Math.abs(cross(d, sub(m, a))) < 0.03 && dot(sub(m, a), d) > -0.05 && dot(sub(m, a), d) < dist(a, c) + 0.05;
-    }, layout.arrival);
+    // Open where this stair arrives and where the next one starts.
+    const gaps: [Vec2, Vec2][] = [layout.arrival];
+    for (const n of ctx.byKind.stair) {
+      if (n.levelId !== above.id || n.hidden || n.shape === 'spiral') continue;
+      const side = mul(fromAngle(rad(n.rotation + 90)), n.width / 2);
+      gaps.push([sub(n.position, side), add(n.position, side)]);
+    }
+    guardRing(g, ring, above.elevation, upper, s.railing, gaps);
     set.add('stair', s.id, g, { ...railingMaterials(s.railing, s.railingMaterial && resolveRef(project, s.railingMaterial)) });
   }
   return set.finish(`stair:${s.id}`);
 }
 
-/** Railing around a hole in the floor, left out along walls and where `open` says so. */
-function guardRing(b: MeshBuilder, ring: Vec2[], y: number, geom: LevelGeom, style: Stair['railing'], open: (p: Vec2, q: Vec2) => boolean, gap?: [Vec2, Vec2]): void {
+/** Railing around a hole in the floor, left out along walls and at the gaps. */
+function guardRing(b: MeshBuilder, ring: Vec2[], y: number, geom: LevelGeom, style: Stair['railing'], gaps: readonly (readonly [Vec2, Vec2])[] = []): void {
   for (let i = 0; i < ring.length; i++) {
     const p = ring[i]!;
     const q = ring[(i + 1) % ring.length]!;
     const d = norm(sub(q, p));
     const out: Vec2 = { x: d.y, y: -d.x };
     const l = dist(p, q);
-    // Split the edge where the stair arrives.
     let spans: [number, number][] = [[0, l]];
-    if (gap) {
+    for (const gap of gaps) {
+      if (Math.abs(cross(d, sub(gap[0], p))) > 0.05 || Math.abs(cross(d, sub(gap[1], p))) > 0.05) continue;
       const a = dot(sub(gap[0], p), d);
       const c = dot(sub(gap[1], p), d);
-      if (Math.abs(cross(d, sub(gap[0], p))) < 0.05 && Math.abs(cross(d, sub(gap[1], p))) < 0.05) {
-        const lo = Math.max(0, Math.min(a, c) - 0.02);
-        const hi = Math.min(l, Math.max(a, c) + 0.02);
-        if (hi > lo) spans = [[0, lo], [hi, l]];
-      }
+      const lo = Math.max(0, Math.min(a, c) - 0.02);
+      const hi = Math.min(l, Math.max(a, c) + 0.02);
+      if (hi > lo) spans = spans.flatMap(([s, e]): [number, number][] => (hi <= s || lo >= e ? [[s, e]] : [[s, Math.min(e, lo)], [Math.max(s, hi), e]]));
     }
     for (const [s, e] of spans) {
       if (e - s < 0.25) continue;
-      const a = mad(p, d, s);
-      const c = mad(p, d, e);
-      if (spans.length === 1 && open(a, c)) continue;
       // Leave out stretches that run along a wall.
       const n = Math.max(2, Math.ceil((e - s) / 0.25));
       let from: number | null = null;
@@ -838,7 +833,7 @@ function buildVoidGuards(ctx: HouseContext, index: number): Chunk {
     if (r.room?.open !== 'below') continue;
     const style = ctx.byKind.stair[0]?.railing ?? 'glass';
     const b = new MeshBuilder('rail');
-    guardRing(b, simplifyRing(ccw(r.region.outer)), level.elevation, geom, style === 'none' ? 'glass' : style, () => false);
+    guardRing(b, simplifyRing(ccw(r.region.outer)), level.elevation, geom, style === 'none' ? 'glass' : style);
     set.add('railing', r.room.id, b, railingMaterials(style === 'none' ? 'glass' : style, ctx.byKind.stair[0]?.railingMaterial));
   }
   return set.finish(`guards:${level.id}`);
@@ -1107,7 +1102,7 @@ export class HouseBuilder {
     if (n) chunks.push(this.use(`slab:${n}`, [ctx.geoms[n - 1], ctx.levels[n - 1], facade, ...voidDeps, ...ctx.byKind.roof], () => buildSlab(ctx, n)));
     const base = [facade, project.levels, ...ctx.geoms];
     for (const e of ctx.byKind.slab) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildSlabEntity(ctx, e)));
-    for (const e of ctx.byKind.roof) if (!e.hidden) chunks.push(this.use(e.id, [e, facade, project.levels, project.settings], () => this.roof(ctx, e)));
+    for (const e of ctx.byKind.roof) if (!e.hidden) chunks.push(this.use(e.id, [e, facade, project.levels, project.settings, ...ctx.geoms], () => this.roof(ctx, e)));
     for (const e of ctx.byKind.stair) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildStairEntity(ctx, e)));
     for (const e of ctx.byKind.column) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildColumn(ctx, e)));
     for (const e of ctx.byKind.beam) if (!e.hidden) chunks.push(this.use(e.id, [e, ...base], () => buildBeam(ctx, e)));
@@ -1142,6 +1137,7 @@ export class HouseBuilder {
       fascia: resolveRef(project, r.fascia ?? f.trim),
       north: project.settings.north,
       south: project.settings.place.lat >= 0,
+      courts: ctx.geoms.flatMap((g) => (g.level.elevation < roofBase(ctx, r) - 0.5 ? g.rooms.filter((q) => q.room?.open === 'sky').map((q) => q.region.outer) : [])),
     }, lowestLevel(project).elevation > 0 ? 0 : lowestLevel(project).elevation);
     return set.finish(`roof:${r.id}`);
   }

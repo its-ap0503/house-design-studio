@@ -8,7 +8,7 @@ import { material, swatch } from '@/catalog/materials';
 import { openingStyle, openingSymbol } from '@/catalog/openings';
 import { roomSpec } from '@/catalog/rooms';
 import { type LevelGeom, type WallGeom, levelGeom } from '@/geometry/level';
-import { type Box2, type Region, bandAround, bounds, ccw, offsetRegions, orientedBounds, orientedRect, region, samplePath, subtract } from '@/geometry/polygon';
+import { type Box2, type Region, bandAround, bounds, ccw, innerPoint, offsetRegions, orientedBounds, orientedRect, region, samplePath, subtract } from '@/geometry/polygon';
 import { roofLines } from '@/geometry/roof';
 import { angleOf, lerp2, mad, mid, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import type {
@@ -225,6 +225,19 @@ function slab(p: Project, s: Slab, o: PlanOptions): Prim[] {
     }
   }
   return out;
+}
+
+/** Name of a porch, terrace or pool, in its middle. */
+function slabName(s: Slab, o: PlanOptions): Prim[] {
+  if (!s.name) return [];
+  const { point, radius } = innerPoint(region(ccw(s.polygon), s.holes));
+  const text = o.text ?? 1;
+  const b = bounds(s.polygon);
+  const turn = b.maxY - b.minY > (b.maxX - b.minX) * 1.8;
+  const room = Math.max(radius * 2, turn ? b.maxY - b.minY : b.maxX - b.minX) * 0.9;
+  const k = Math.min(1, room / (s.name.length * 2 * 0.54 * o.mm * text));
+  if (k < 0.55) return [];
+  return [{ k: 'text', at: radius * 2 > 1.2 ? point : { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }, text: s.name, size: 2 * k * text, angle: turn ? Math.PI / 2 : 0, align: 'center', base: 'middle', pen: pen('label', 0.18, 'soft'), halo: true }];
 }
 
 const arrow = (at: Vec2, dir: Vec2, size: number, p: Pen): Prim => {
@@ -457,7 +470,10 @@ export function drawPlan(p: Project, levelId: Id, o: PlanOptions): Drawn[] {
   for (const s of slabs) if (s.use === 'canopy') out.push({ id: s.id, what: 'slab', prims: slab(p, s, o) });
   for (const r of of('roof')) out.push({ id: r.id, what: 'roof', prims: roof(p, r, o) });
   if (o.services) for (const s of of('service')) out.push({ id: s.id, what: 'service', prims: service(s, o.mm) });
-  if (o.labels) for (const r of g.rooms) if (r.room && !r.room.hidden) out.push({ id: r.room.id, what: 'room', prims: label(r, o) });
+  if (o.labels) {
+    for (const s of slabs) if (s.name) out.push({ id: s.id, what: 'slab', prims: slabName(s, o) });
+    for (const r of g.rooms) if (r.room && !r.room.hidden) out.push({ id: r.room.id, what: 'room', prims: label(r, o) });
+  }
   if (o.dimensions) for (const d of of('dimension')) out.push({ id: d.id, what: 'dimension', prims: dimension(d.a, d.b, (d as Dimension).offset, o.units, o.mm, { size: 1.8 * (o.text ?? 1) }) });
   for (const t of of('text')) out.push({ id: t.id, what: 'text', prims: text(t, o.mm) });
   for (const s of of('section')) out.push({ id: s.id, what: 'section', prims: section(s, o.mm) });
