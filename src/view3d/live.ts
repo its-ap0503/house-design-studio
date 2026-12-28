@@ -13,7 +13,7 @@ import type { Sky } from '@/render/sky';
 import { straighten } from '@/render/lens';
 import { type Grade, LOOKS, WARM, autoExposure, autoLook } from '@/render/tonemap';
 import { type Frame, Tracer } from '@/render/tracer';
-import { bakeGrids, bakeReflection, lightGrids, skyTexture } from './light';
+import { bakeGrids, bakeReflection, lightGrids, reflections, skyTexture } from './light';
 import { MaterialShop, type RoomLight } from './materials';
 import { finalPass, meterPass, occlusionPass, runPass } from './passes';
 import { skyPicture, textureFor } from './textures';
@@ -81,17 +81,17 @@ export class LiveView {
   readonly materials = new MaterialShop();
   readonly software: boolean;
   readonly gpuName: string;
-  private readonly scene = new THREE.Scene();
+  protected readonly scene = new THREE.Scene();
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
-  private readonly pmrem: THREE.PMREMGenerator;
+  protected readonly pmrem: THREE.PMREMGenerator;
   private readonly builder = new HouseBuilder(buildItem, buildSite);
   private readonly groups = new Map<Chunk, Group>();
   private readonly geometry = new Map<MeshPart, { geo: THREE.BufferGeometry; users: number }>();
   private readonly trees = new WeakMap<THREE.BufferGeometry, MeshBVH>();
-  private chunks: Chunk[] = [];
-  private ctx: HouseContext | null = null;
-  private project: Project | null = null;
-  private options: LiveOptions = { mode: 'house', levelId: '', refine: true, quality: 'balanced', shadows: true, structure: false };
+  protected chunks: Chunk[] = [];
+  protected ctx: HouseContext | null = null;
+  protected project: Project | null = null;
+  protected options: LiveOptions = { mode: 'house', levelId: '', refine: true, quality: 'balanced', shadows: true, structure: false };
 
   private hdr: THREE.WebGLRenderTarget;
   private shade: THREE.WebGLRenderTarget;
@@ -105,15 +105,16 @@ export class LiveView {
   private readonly maskHover = new THREE.MeshBasicMaterial({ color: 0x00ff00, depthTest: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending });
   private marked: { pick: Id[]; hover: Id | null } = { pick: [], hover: null };
 
-  private sky: Sky | null = null;
+  protected sky: Sky | null = null;
   private skyKey = '';
+  private skyShown = '';
   private skyMap: THREE.DataTexture | null = null;
-  private skyEnv: THREE.Texture | null = null;
+  protected skyEnv: THREE.Texture | null = null;
 
-  private exposure = 0;
+  protected exposure = 0;
   /** 0 when the camera is outside, 1 when it is in a room. */
-  private indoors = 0;
-  private wanted: number | null = null;
+  protected indoors = 0;
+  protected wanted: number | null = null;
   private metered = 0;
   private jumped = performance.now();
   private dirty = true;
@@ -379,7 +380,7 @@ export class LiveView {
     this.invalidate();
   }
 
-  private cutIndex(): number {
+  protected cutIndex(): number {
     if (this.options.mode !== 'floor' || !this.ctx) return Infinity;
     const i = this.ctx.levels.findIndex((l) => l.id === this.options.levelId);
     return i < 0 ? Infinity : i;
@@ -429,7 +430,7 @@ export class LiveView {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  private updateSky(): void {
+  protected updateSky(): void {
     const s = this.project!.settings;
     const opts = { kind: s.sky, lat: s.place.lat, north: s.north, sun: s.sun, width: 1024 };
     const key = JSON.stringify(opts);
@@ -437,27 +438,47 @@ export class LiveView {
     this.skyKey = key;
     void skyPicture(opts).then((sky) => {
       if (this.skyKey !== key) return;
-      this.sky = sky;
-      this.skyMap?.dispose();
-      this.skyMap = skyTexture(sky);
-      this.skyEnv?.dispose();
-      this.skyEnv = this.pmrem.fromEquirectangular(this.skyMap).texture;
-      this.scene.background = this.skyMap;
-      this.sun.color.setRGB(...sky.sunE);
-      this.sun.castShadow = this.options.shadows && sky.sunE[0] + sky.sunE[1] > 0;
-      const old = this.materials.roomLight('');
-      this.materials.setLight(new Map([['', { volume: old?.volume ?? null, min: old?.min ?? new THREE.Vector3(), size: old?.size ?? new THREE.Vector3(1, 1, 1), dims: old?.dims ?? new THREE.Vector3(1, 1, 1), env: this.skyEnv, box: null, eye: new THREE.Vector3() }]]));
-      this.fitSun();
+      this.skyShown = key;
+      this.wear(sky);
       this.disturb(true, 60);
     });
   }
 
+  /** Whether the light and the brightness of the view are worked out. */
+  get settled(): boolean {
+    return !this.lightStale && this.wanted !== null;
+  }
+
+  /** Whether the sky that was asked for last is there. */
+  get skyThere(): boolean {
+    return this.skyShown === this.skyKey;
+  }
+
+  /** Puts a sky over the house, with its sun. */
+  protected wear(sky: Sky): void {
+    this.sky = sky;
+    this.skyMap?.dispose();
+    this.skyMap = skyTexture(sky);
+    this.skyEnv?.dispose();
+    this.skyEnv = reflections(this.pmrem, this.skyMap);
+    this.scene.background = this.skyMap;
+    this.sun.color.setRGB(...sky.sunE);
+    this.sun.castShadow = this.options.shadows && sky.sunE[0] + sky.sunE[1] > 0;
+    const old = this.materials.roomLight('');
+    this.materials.setLight(new Map([['', { volume: old?.volume ?? null, min: old?.min ?? new THREE.Vector3(), size: old?.size ?? new THREE.Vector3(1, 1, 1), dims: old?.dims ?? new THREE.Vector3(1, 1, 1), env: this.skyEnv, box: null, eye: new THREE.Vector3(), lent: old?.lent }]]));
+    this.fitSun();
+  }
+
   // ---------- drawing ----------
 
-  resize(w: number, h: number, ratio: number, force = false): void {
+  /** Size of the picture for a place on the screen. */
+  protected pixels(w: number, h: number, ratio: number): [number, number] {
     const k = this.software ? Math.min(ratio, 0.75) : this.options.quality === 'high' ? Math.min(ratio, 2) : this.options.quality === 'light' ? Math.min(ratio, 1) : Math.min(ratio, 1.5);
-    const pw = Math.max(2, Math.round(w * k));
-    const ph = Math.max(2, Math.round(h * k));
+    return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))];
+  }
+
+  resize(w: number, h: number, ratio: number, force = false): void {
+    const [pw, ph] = this.pixels(w, h, ratio);
     this.ratio = ratio;
     if (!force && this.width === w && this.height === h && this.hdr.width === pw && this.hdr.height === ph) return;
     this.width = w;
@@ -634,18 +655,13 @@ export class LiveView {
   }
 
   private reading = false;
-  private measure(): void {
+  protected measure(): void {
     this.metered++;
     if (this.reading || (this.wanted !== null && this.metered % 6 && !this.photoOn)) return;
     this.reading = true;
-    this.metering.uniforms.light!.value = this.hdr.texture;
-    (this.metering.uniforms.cell!.value as THREE.Vector2).set(1 / 48, 1 / 27);
-    runPass(this.renderer, this.metering, this.meter);
-    const buf = new Float32Array(48 * 27 * 4);
-    void this.renderer.readRenderTargetPixelsAsync(this.meter, 0, 0, 48, 27, buf).then(
-      () => {
+    void this.brightness().then(
+      (ev) => {
         this.reading = false;
-        const ev = Math.max(-9, Math.min(12, autoExposure(buf, 1, 4)));
         if (!Number.isFinite(ev)) return;
         const first = this.wanted === null;
         this.wanted = ev;
@@ -656,6 +672,16 @@ export class LiveView {
         this.reading = false;
       },
     );
+  }
+
+  /** Stops that the picture drawn last needs. */
+  protected async brightness(): Promise<number> {
+    this.metering.uniforms.light!.value = this.hdr.texture;
+    (this.metering.uniforms.cell!.value as THREE.Vector2).set(1 / 48, 1 / 27);
+    runPass(this.renderer, this.metering, this.meter);
+    const buf = new Float32Array(48 * 27 * 4);
+    await this.renderer.readRenderTargetPixelsAsync(this.meter, 0, 0, 48, 27, buf);
+    return Math.max(-9, Math.min(12, autoExposure(buf, 1, 4)));
   }
 
   /** Forgets the brightness of the last view, for jumps between places. */
@@ -782,7 +808,7 @@ export class LiveView {
   // ---------- light and photo ----------
 
   /** Something changed. Stops the light engine and starts it again after a pause. */
-  private disturb(scene: boolean, wait: number): void {
+  protected disturb(scene: boolean, wait: number): void {
     this.turn++;
     if (scene) this.sceneStale = this.lightStale = true;
     this.tracer?.cancel();
@@ -822,7 +848,7 @@ export class LiveView {
   }
 
   /** The light engine, started once. Whoever asks while it starts waits for the same one. */
-  private engine(): Promise<Tracer | null> {
+  protected engine(): Promise<Tracer | null> {
     this.starting ??= (async () => {
       if (!Tracer.supported()) return null;
       const cores = navigator.hardwareConcurrency || 4;
@@ -944,6 +970,15 @@ export class LiveView {
   }
 
   // ---------- stills ----------
+
+  /** Lets go of the graphics card and the light engine. For views that are made for one job. */
+  dispose(): void {
+    cancelAnimationFrame(this.raf);
+    clearTimeout(this.timer);
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    void this.starting?.then((t) => t?.dispose());
+  }
 
   /** Small picture of what is on screen, as a JPEG data address. */
   snapshot(w = 480, h = 300): string {

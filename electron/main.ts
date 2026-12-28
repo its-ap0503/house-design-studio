@@ -56,7 +56,7 @@ const TYPES: Record<string, string> = {
 };
 
 const CSP = [
-  "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:", "worker-src 'self' blob:",
+  "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:", "font-src 'self' data:", "worker-src 'self' blob:",
   "connect-src 'self' blob: data:", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
 
@@ -266,21 +266,24 @@ function handlers(): void {
     if (typeof id !== 'string' || !SAFE_ID.test(id)) throw new Error('Unknown picture');
     return id;
   };
-  ipcMain.handle('pictures:keep', async (_e, id: unknown, house: unknown, note: string, png: Uint8Array | null) => {
+  // Films tell themselves apart by the first box of an MP4 file.
+  const isFilm = (b: Uint8Array): boolean => Buffer.from(b.buffer, b.byteOffset + 4, 4).toString('latin1') === 'ftyp';
+  const kept = (house: unknown, name: string): string | undefined => ['png', 'mp4'].map((ext) => shelf(house, `${name}.${ext}`)).find((f) => existsSync(f));
+  ipcMain.handle('pictures:keep', async (_e, id: unknown, house: unknown, note: string, bytes: Uint8Array | null) => {
     const name = frame(id);
     await mkdir(shelf(house), { recursive: true });
     // The picture first: a note without its picture would show an empty frame.
-    if (png) await safeWrite(shelf(house, `${name}.png`), png);
+    if (bytes) await safeWrite(shelf(house, `${name}.${isFilm(bytes) ? 'mp4' : 'png'}`), bytes);
     await safeWrite(shelf(house, `${name}.json`), Buffer.from(String(note)));
   });
   ipcMain.handle('pictures:list', async (_e, house: unknown): Promise<string[]> => {
     const dir = shelf(house);
-    const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith('.json') && existsSync(join(dir, `${n.slice(0, -5)}.png`)));
+    const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith('.json') && kept(house, n.slice(0, -5)) !== undefined);
     return Promise.all(names.map((n) => readFile(join(dir, n), 'utf8')));
   });
-  ipcMain.handle('pictures:read', async (_e, id: unknown, house: unknown) => new Uint8Array(await readFile(shelf(house, `${frame(id)}.png`))));
+  ipcMain.handle('pictures:read', async (_e, id: unknown, house: unknown) => new Uint8Array(await readFile(kept(house, frame(id)) ?? shelf(house, `${frame(id)}.png`))));
   ipcMain.handle('pictures:drop', async (_e, id: unknown, house: unknown) => {
-    for (const ext of ['json', 'png']) await rm(shelf(house, `${frame(id)}.${ext}`), { force: true });
+    for (const ext of ['json', 'png', 'mp4']) await rm(shelf(house, `${frame(id)}.${ext}`), { force: true });
   });
 
   ipcMain.handle('gpu:info', async (): Promise<GpuInfo> => {

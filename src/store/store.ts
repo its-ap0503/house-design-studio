@@ -61,6 +61,21 @@ export interface PlanSettings {
   columns: boolean;
 }
 
+/** How films are made. */
+export interface FilmPrefs {
+  shape: '16:9' | '1:1' | '9:16';
+  /** Pixels along the shorter edge. */
+  lines: number;
+  fps: number;
+  /** Drawn like the live view, or every frame made like a picture. */
+  quality: 'quick' | 'photo';
+  samples: number;
+  /** Seconds in which one scene melts into the next. */
+  fade: number;
+  /** Comes out of black and goes back into it. */
+  ends: boolean;
+}
+
 export interface RenderPrefs {
   /** Name of the picture's shape, such as `16:9`. `free` when width and height were typed. */
   shape: string;
@@ -73,7 +88,8 @@ export interface RenderPrefs {
   clay: boolean;
   straight: boolean;
   grade: Grade;
-  /** Million samples a second that this computer managed, by device, to tell how long a picture will take. */
+  film: FilmPrefs;
+  /** Million samples a second that this computer managed, by device, and million pixels of film as `film`, to tell how long a picture will take. */
   speed: Record<string, number>;
 }
 
@@ -140,7 +156,7 @@ export const DEFAULT_PREFS: Prefs = {
   autosaveMinutes: 2,
   view: { mode: 'house', refine: true, quality: 'auto', shadows: true, structure: false },
   plan: { look: 'colour', grid: true, snap: true, furniture: true, dimensions: true, labels: true, below: true, services: false, columns: true },
-  render: { shape: '16:9', width: 1920, height: 1080, round: 6144, samples: 128, engine: 'auto', clay: false, straight: true, grade: DEFAULT_GRADE, speed: {} },
+  render: { shape: '16:9', width: 1920, height: 1080, round: 6144, samples: 128, engine: 'auto', clay: false, straight: true, grade: DEFAULT_GRADE, film: { shape: '16:9', lines: 1080, fps: 30, quality: 'quick', samples: 64, fade: 0.8, ends: true }, speed: {} },
   leftWidth: 292,
   rightWidth: 304,
   split: 0.5,

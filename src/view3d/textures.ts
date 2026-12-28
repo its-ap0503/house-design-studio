@@ -58,7 +58,8 @@ function generated(m: Material, size: number): Promise<TextureSet> {
   else p = crew.run<TextureSet>({ material: m, size });
   kept.set(key, p);
   p.catch(() => kept.delete(key));
-  const room = size > 512 ? KEEP / 4 : KEEP;
+  // A large house has about ninety. Fewer than that, and all of them would be made again each time.
+  const room = size > 512 ? 110 : KEEP;
   for (const k of kept.keys()) {
     if (kept.size <= room) break;
     kept.delete(k);
@@ -108,3 +109,6 @@ export function skyPicture(o: SkyOptions): Promise<Sky> {
   if (lastSky?.key !== key) lastSky = { key, sky: crew.run<Sky>({ sky: o }, true) };
   return lastSky.sky;
 }
+
+/** A sky that is asked for only once, such as one of the hundreds in a film. Several are painted side by side. */
+export const passingSky = (o: SkyOptions): Promise<Sky> => crew.run<Sky>({ sky: o });

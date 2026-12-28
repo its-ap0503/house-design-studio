@@ -46,6 +46,7 @@ export function upgrade(raw: unknown): Project {
     materials: p.materials ?? {},
     assets: p.assets ?? {},
     cameras: p.cameras ?? [],
+    ...(p.film ? { film: p.film } : {}),
     structure: { ...DEFAULT_STRUCTURE, ...p.structure },
     sheets: { ...DEFAULT_SHEETS, ...p.sheets },
     rates: p.rates ?? {},
@@ -137,7 +138,7 @@ export async function restore(id: string): Promise<void> {
 export async function boot(): Promise<void> {
   try {
     const saved = JSON.parse((await desktop.prefs()) ?? '{}') as Partial<Prefs>;
-    setState({ prefs: { ...DEFAULT_PREFS, ...saved, view: { ...DEFAULT_PREFS.view, ...saved.view }, plan: { ...DEFAULT_PREFS.plan, ...saved.plan }, render: { ...DEFAULT_PREFS.render, ...saved.render, grade: { ...DEFAULT_PREFS.render.grade, ...saved.render?.grade } } } });
+    setState({ prefs: { ...DEFAULT_PREFS, ...saved, view: { ...DEFAULT_PREFS.view, ...saved.view }, plan: { ...DEFAULT_PREFS.plan, ...saved.plan }, render: { ...DEFAULT_PREFS.render, ...saved.render, grade: { ...DEFAULT_PREFS.render.grade, ...saved.render?.grade }, film: { ...DEFAULT_PREFS.render.film, ...saved.render?.film } } } });
   } catch {
     // Damaged settings are replaced by the defaults.
   }

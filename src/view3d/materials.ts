@@ -18,6 +18,8 @@ export interface RoomLight {
   /** Walls of the room, so that reflections line up with them. Empty outdoors. */
   box: THREE.Box3 | null;
   eye: THREE.Vector3;
+  /** Its pictures belong to whoever worked them out, and stay when other light takes over. */
+  lent?: boolean;
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -243,6 +245,8 @@ export class MaterialShop {
     return p;
   }
 
+  private coming: Promise<unknown> = Promise.resolve();
+
   private dress(p: Patched): void {
     const m = p.surface;
     if (!hasTexture(m) || (m.category === 'glass' && !m.metalness)) return;
@@ -252,7 +256,7 @@ export class MaterialShop {
       const fresh = { colour: this.blank, detail: this.blank, ready: false, users: new Set<Patched>() };
       t = fresh;
       this.maps.set(key, fresh);
-      void textureFor(m, this.size).then(
+      this.coming = Promise.all([this.coming, textureFor(m, this.size).then(
         (set) => {
           fresh.colour = this.upload(set.color, set, THREE.SRGBColorSpace);
           fresh.detail = this.upload(set.detail, set, THREE.NoColorSpace);
@@ -263,7 +267,7 @@ export class MaterialShop {
         () => {
           fresh.ready = true;
         },
-      );
+      )]);
     }
     t.users.add(p);
     if (t.ready) this.hang(p, t);
@@ -294,8 +298,8 @@ export class MaterialShop {
   setLight(rooms: ReadonlyMap<string, RoomLight>): void {
     for (const [k, r] of rooms) {
       const old = this.rooms.get(k);
-      if (old && old.volume !== r.volume) old.volume?.dispose();
-      if (old && old.env !== r.env && k !== '') old.env?.dispose();
+      if (old && !old.lent && old.volume !== r.volume) old.volume?.dispose();
+      if (old && !old.lent && old.env !== r.env && k !== '') old.env?.dispose();
       this.rooms.set(k, r);
     }
     // Rooms without light of their own borrow from outside, so they follow when that changes.
@@ -355,6 +359,11 @@ export class MaterialShop {
     }
     this.maps.clear();
     for (const p of this.made.values()) this.dress(p);
+  }
+
+  /** Resolves when the pictures of all surfaces are there. */
+  async ready(): Promise<void> {
+    for (let last: unknown = null; last !== this.coming; ) await (last = this.coming);
   }
 
   /** Throws away materials that nothing uses any more. */

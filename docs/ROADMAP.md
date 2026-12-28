@@ -28,6 +28,8 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Picture studio (Render): photos up to 8K, 360° pictures and floors from above; every room, side and floor proposed as a view, saved views, light of its own for each view,
   lens, camera height, upright walls, soft background, clay model; several views or times of day in one go; look, brightness, contrast, colour, warmth, glow and corners changed
   after rendering; zoom, compare, save as PNG or JPEG, copy. Pictures stay with the house in the app's own folder.
+- Films (Render, Film): a tour of the house or a day from sunrise to dusk in one click, or scene by scene; six camera movements, light of its own for each scene, a timeline with
+  preview, cross-fades and title; 720 lines to 4K, wide, square or upright, 24 to 60 frames a second; drawn like the live view or traced frame by frame; MP4 (H.264).
 - WebGPU version of the path tracer. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
 - Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use.
 
@@ -43,7 +45,8 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 ## Now: pictures and graphics card
 
-- Videos: a walk through saved views and the sun through a day, from the live view or traced.
+- Films have only been made without a graphics card so far. Try 1080 and 4K, quick and photo, on the RTX 4050, and note how long they take.
+- Traced films in which time passes load the whole house again for every frame. Exchanging only sky and lamps would save a second or more each.
 - Try the graphics card version on the RTX 4050 (`npm run test:pictures`), and see how large a strip it takes.
 - Denoiser: Intel Open Image Denoise from `vendor/oidn` to be bundled as an extra resource; the built-in filter is the fallback.
 

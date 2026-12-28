@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
-import { FolderDown, Rotate3d, TriangleAlert } from 'lucide-react';
+import { FolderDown, Play, Rotate3d, TriangleAlert } from 'lucide-react';
 import { useStore } from '@/store/store';
 import { Button } from '../kit';
 import { type Picture, saveAll, stopAll, useRender } from './engine';
+import { clock } from './Timeline';
 
 function Face({ image }: { image: ImageBitmap }) {
   const c = useRef<HTMLCanvasElement>(null);
@@ -24,6 +25,7 @@ function Thumb({ p, open }: { p: Picture; open: boolean }) {
         {p.thumb ? <img src={p.thumb} alt="" draggable={false} /> : p.face && <Face image={p.face} />}
         {p.state === 'failed' && <TriangleAlert size={18} />}
         {p.kind === 'panorama' && p.state === 'done' && <Rotate3d size={16} className="mark" />}
+        {p.kind === 'film' && p.state === 'done' && <span className="length"><Play size={10} fill="currentColor" />{clock(p.film!.length)}</span>}
         {working && <em>{p.state === 'waiting' ? 'Waiting' : `${Math.floor(p.done * 100)} %`}</em>}
         {p.state === 'working' && <i className="bar"><i style={{ width: `${p.done * 100}%` }} /></i>}
       </span>

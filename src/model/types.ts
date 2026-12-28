@@ -466,6 +466,31 @@ export interface CameraView {
   proposed?: boolean;
 }
 
+export type FilmMove = 'slide' | 'push' | 'round' | 'rise' | 'look' | 'still';
+
+/** One shot of a film: a view that the camera moves through. */
+export interface FilmScene {
+  id: Id;
+  name: string;
+  /** Middle of the movement. `inside` is at eye level in a room. */
+  view: Omit<CameraView, 'id' | 'name' | 'proposed'> & { inside: boolean };
+  move: FilmMove;
+  /** 0 to 1. */
+  strength: number;
+  /** The other way round: out instead of in, from right to left. */
+  back?: boolean;
+  seconds: number;
+  /** Hour at the end, when time passes in this scene. It starts at the hour of its view. */
+  until?: number;
+}
+
+/** The house's film. */
+export interface Film {
+  scenes: FilmScene[];
+  /** Shown at the start. The name of the house when left out, nothing when empty. */
+  title?: string;
+}
+
 export interface StructureSettings {
   system: 'rcc-frame' | 'steel-frame';
   /** Characteristic strength, MPa: of cubes with the Indian codes, of cylinders with the others. */
@@ -572,6 +597,7 @@ export interface Project {
   /** Imported models and images, base64, keyed by id. */
   assets: Record<Id, { name: string; mime: string; data: string }>;
   cameras: CameraView[];
+  film?: Film;
   structure: StructureSettings;
   sheets: SheetSettings;
   /** Unit rates edited by the user, keyed by cost item. */

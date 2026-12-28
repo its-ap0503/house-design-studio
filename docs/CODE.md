@@ -57,6 +57,10 @@ A room without light of its own borrows a little of the sky (`MaterialShop.light
 - A picture's light is kept while the app runs (`engine.ts`, up to 800 MB), so its look (`Grade`) can change without tracing again. `develop.worker.ts` turns light into colours and files.
   Finished pictures are PNG files with a note in the app's own folder, `pictures/<house>/`; in the browser they are in IndexedDB.
 - `src/ui/render/`: `Render.tsx` is the page, `views.ts` what can be photographed, `engine.ts` the queue, `Viewport.tsx` framing, `PictureStage.tsx` and `RoundView.tsx` looking at pictures.
+- Films: `Project.film` lists scenes, each a view with a movement, seconds and perhaps an hour at which it ends (`FilmScene`). `src/render/film.ts` turns them into camera and light for
+  any moment (`poseAt`, `lightOf`, `Script`), keeps the camera off walls and furniture (`roomToMove`) and writes the ready tours. `ui/render/films.ts` edits them and plays the preview.
+  `filmmaker.ts` draws the frames, either with `FilmView`, a second live view that draws only what it is asked for, or with `Studio.still`; `recorder.ts` compresses them (WebCodecs) and
+  `mp4.ts` writes the file. Where time passes, the light is worked out for a couple of dozen hours (`keysOf`) and mixed in between, while sun and sky are new in every frame.
 - `CameraView.proposed` marks views that came with a library design. Lists leave them out, because the app proposes the same ones.
 
 ## Drawings

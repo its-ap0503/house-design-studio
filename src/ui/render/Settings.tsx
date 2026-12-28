@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { ChevronDown, Clapperboard, Copy, Download, Focus, RefreshCw, Trash2 } from 'lucide-react';
 import { dayToDate, formatHour, formatLength } from '@/model/units';
+import type { FilmScene } from '@/model/types';
 import { fovOf, lensOf } from '@/render/lens';
 import { DEFAULT_GRADE, type Grade, type Look } from '@/render/tonemap';
 import { edit, setRender, useStore } from '@/store/store';
@@ -9,6 +10,9 @@ import { Button, IconButton, Num, Row, Section, Seg, Slider, Text, Toggle, useMe
 import { SKIES } from '../panels/HousePanel';
 import { navigator3d } from '../panes';
 import { type Card, type Picture, again, cardInfo, changeFraming, choose, copyPicture, currentFraming, guess, make, regrade, remove, rename, savePicture, timeText, useRender } from './engine';
+import { FilmFooter, FilmSection, MovementSection } from './FilmSettings';
+import { editFilm, openScene } from './films';
+import { clock } from './Timeline';
 import { HOURS, type Hour, isFloor, lightAt, viewsOf } from './views';
 
 const signed = (v: number, d = 1): string => (v > 0 ? `+${v.toFixed(d)}` : v.toFixed(d).replace('-', '−'));
@@ -125,16 +129,25 @@ function CameraSection({ round }: { round: boolean }) {
   );
 }
 
+/** Takes the scenes of a film that was made before. */
+function backTo(scenes: readonly FilmScene[]): void {
+  editFilm('Scenes of an earlier film', (f) => { f.scenes = structuredClone(scenes) as FilmScene[]; });
+  useRender.setState({ mode: 'film', round: false });
+  openScene(scenes[0]?.id);
+}
+
 function PictureSettings({ picture: p }: { picture: Picture }) {
   const lit = useRender((s) => s.lit.includes(p.id));
   const project = useStore((s) => s.project);
+  const { film } = p;
   const facts: [string, ReactNode][] = [
-    ['Size', `${p.width} × ${p.height}`], ['Light paths', p.samples], ['Light', `${formatHour((p.framing.sun ?? project.settings.sun).hour)}, ${SKIES.find(([k]) => k === (p.framing.sky ?? project.settings.sky))?.[1].toLowerCase() ?? ''}`],
+    ['Size', `${p.width} × ${p.height}`],
+    ...(film ? [['Length', `${clock(film.length)}, ${film.setup.fps} frames a second`], ['Quality', film.setup.quality === 'photo' ? `Photo, ${p.samples} light paths` : 'Quick']] as [string, ReactNode][] : [['Light paths', p.samples], ['Light', `${formatHour((p.framing.sun ?? project.settings.sun).hour)}, ${SKIES.find(([k]) => k === (p.framing.sky ?? project.settings.sky))?.[1].toLowerCase() ?? ''}`]] as [string, ReactNode][]),
     ...(p.state === 'done' ? [['Made by', p.device], ['Took', timeText(p.seconds)], ['On', new Date(p.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })]] as [string, ReactNode][] : []),
   ];
   return (
     <div className="scroll">
-      {p.state === 'done' && (
+      {p.state === 'done' && !film && (
         <Section title="Look" id="r-look" action={lit && !plain(p.grade) ? <button type="button" className="btn flat small" onClick={() => regrade(p.id, DEFAULT_GRADE)}>Reset</button> : undefined}>
           {lit ? (
             <>
@@ -149,13 +162,14 @@ function PictureSettings({ picture: p }: { picture: Picture }) {
           )}
         </Section>
       )}
-      <Section title="This picture" id="r-this">
+      <Section title={film ? 'This film' : 'This picture'} id="r-this">
         <Row label="Name"><Text label="Name" value={p.name} onChange={(name) => { if (name.trim()) rename(p.id, name.trim()); }} /></Row>
         {facts.map(([k, v]) => <Row key={k} label={k}><span className="fact">{v}</span></Row>)}
       </Section>
       <div className="actions">
-        {p.state === 'done' && lit && <Button small icon={<RefreshCw size={14} />} onClick={() => again(p)} title="With the design as it is now">Make it again</Button>}
-        <Button small icon={<Clapperboard size={14} />} onClick={() => { choose(p.key); useRender.setState({ round: p.kind === 'panorama' }); changeFraming(() => p.framing); }}>Set up this view</Button>
+        {p.state === 'done' && (lit || film) && <Button small icon={<RefreshCw size={14} />} onClick={() => again(p)} title="With the design as it is now">Make it again</Button>}
+        {film ? <Button small icon={<Clapperboard size={14} />} title="The film goes back to the scenes this one was made of" onClick={() => backTo(film.scenes)}>Use its scenes</Button>
+          : <Button small icon={<Clapperboard size={14} />} onClick={() => { choose(p.key); useRender.setState({ round: p.kind === 'panorama' }); changeFraming(() => p.framing); }}>Set up this view</Button>}
         {p.state !== 'working' && <Button small kind="danger" icon={<Trash2 size={14} />} onClick={() => remove(p.id)}>Delete</Button>}
       </div>
     </div>
@@ -166,7 +180,7 @@ function PictureSettings({ picture: p }: { picture: Picture }) {
 export function Settings({ picture }: { picture: Picture | undefined }) {
   const project = useStore((s) => s.project);
   const r = useStore((s) => s.prefs.render);
-  const { key, round, ticks } = useRender();
+  const { mode, key, round, ticks } = useRender();
   const [card, setCard] = useState<Card | null>(null);
   const [menu, menuAt] = useMenu();
   useEffect(() => void cardInfo().then(setCard), []);
@@ -174,7 +188,8 @@ export function Settings({ picture }: { picture: Picture | undefined }) {
     return (
       <>
         <PictureSettings picture={picture} />
-        {picture.state === 'done' && (
+        {picture.state === 'done' && picture.kind === 'film' && <footer className="make"><Button kind="primary" wide icon={<Download size={15} />} onClick={() => void savePicture(picture)}>Save as MP4</Button></footer>}
+        {picture.state === 'done' && picture.kind !== 'film' && (
           <footer className="make">
             <Button kind="primary" wide icon={<Download size={15} />} onClick={() => void savePicture(picture, 'jpeg')}>Save as JPEG</Button>
             <div className="pair">
@@ -183,6 +198,22 @@ export function Settings({ picture }: { picture: Picture | undefined }) {
             </div>
           </footer>
         )}
+      </>
+    );
+  }
+  if (mode === 'film') {
+    return (
+      <>
+        <div className="scroll">
+          <MovementSection />
+          <LightSection />
+          <CameraSection round={false} />
+          <FilmSection />
+          <Section title="Look" id="r-look-new" start={false} action={!plain(r.grade) ? <button type="button" className="btn flat small" onClick={() => setRender({ grade: DEFAULT_GRADE })}>Reset</button> : undefined}>
+            <LookRows grade={r.grade} onChange={(grade) => setRender({ grade })} />
+          </Section>
+        </div>
+        <FilmFooter card={card} />
       </>
     );
   }

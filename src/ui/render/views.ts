@@ -58,6 +58,7 @@ export function framingOf(p: Project, key: string, aspect: number, round: boolea
     const v = room?.kind === 'room' ? (round ? roundCamera : roomCamera)(p, room.levelId, id) : null;
     return v && { ...v, inside: true, levelId: room!.levelId };
   }
+  if (kind === 'film') return p.film?.scenes.find((s) => s.id === id)?.view ?? null;
   const c = p.cameras.find((q) => q.id === id);
   if (!c) return null;
   const { id: _id, name: _name, proposed: _proposed, ...rest } = c;

@@ -1,13 +1,16 @@
 import { create } from 'zustand';
-import type { Id, Project } from '@/model/types';
+import type { FilmScene, Id, Project } from '@/model/types';
 import { newId } from '@/model/ids';
-import type { DevelopJob, DevelopSay } from '@/render/develop.worker';
+import { Script } from '@/render/film';
 import { type PictureSetup, type Raw, Studio, cardTrouble, graphicsCard } from '@/render/studio';
 import { type DevelopOptions, type Grade, type Light, developed } from '@/render/tonemap';
 import { desktop } from '@/store/desktop';
 import { message } from '@/store/files';
 import { getState, setRender, setState, toast, useStore } from '@/store/store';
 import { liveView } from '@/view3d/live';
+import { quick, slow } from './developer';
+import { type FilmSetup, makeFilm } from './filmmaker';
+import { filmAspect, filmSize, scenesOf, sceneOf, setScene } from './films';
 import { type Entry, type Framing, HOURS, type Hour, framingOf, inLightOf, isFloor, lightAt } from './views';
 
 /** What is remembered about a finished picture. */
@@ -16,12 +19,13 @@ export interface PictureNote {
   house: Id;
   name: string;
   at: number;
-  kind: PictureSetup['kind'];
+  kind: PictureSetup['kind'] | 'film';
   width: number;
   height: number;
   samples: number;
   clay: boolean;
   straight: boolean;
+  film?: { scenes: readonly FilmScene[]; setup: FilmSetup; length: number };
   /** View it was made of, to go back to it. */
   key: string;
   framing: Framing;
@@ -48,6 +52,13 @@ export interface Picture extends PictureNote {
 }
 
 interface RenderState {
+  /** What the page is making. */
+  mode: 'pictures' | 'film';
+  /** Seconds into the film while its preview is on, or null while a view is being set up. */
+  playhead: number | null;
+  playing: boolean;
+  /** Small pictures of scenes, for the timeline. */
+  snaps: Readonly<Record<Id, string>>;
   /** View being set up. */
   key: string;
   /** Takes in everything around, for looking about on a phone or in goggles. */
@@ -66,10 +77,11 @@ interface RenderState {
   lit: readonly string[];
 }
 
-export const useRender = create<RenderState>()(() => ({ key: 'outside:corner', round: false, moved: {}, ticks: [], pictures: [], open: null, beside: null, focusing: false, lit: [] }));
+export const useRender = create<RenderState>()(() => ({ mode: 'pictures', playhead: null, playing: false, snaps: {}, key: 'outside:corner', round: false, moved: {}, ticks: [], pictures: [], open: null, beside: null, focusing: false, lit: [] }));
 const { getState: get, setState: set } = useRender;
 
 export const aspectOf = (round = get().round): number => {
+  if (get().mode === 'film') return filmAspect();
   const r = getState().prefs.render;
   return round ? 16 / 9 : r.width / r.height;
 };
@@ -77,12 +89,14 @@ export const aspectOf = (round = get().round): number => {
 const movedKey = (key: string, round: boolean): string => (round ? `${key} round` : key);
 
 /** The view as it stands now, with whatever was changed about it. */
-export function currentFraming(p: Project, key = get().key, round = get().round): Framing | null {
-  return get().moved[movedKey(key, round)] ?? framingOf(p, key, aspectOf(round), round);
+export function currentFraming(p: Project, key = get().key, round = get().round, aspect = aspectOf(round)): Framing | null {
+  return get().moved[movedKey(key, round)] ?? framingOf(p, key, aspect, round);
 }
 
 export function changeFraming(f: (v: Framing) => Framing, key = get().key, round = get().round): void {
   const now = currentFraming(getState().project, key, round);
+  // Views of a film's scenes belong to the design, so changes to them can be undone like all others.
+  if (now && sceneOf(getState().project, key)) return setScene(key.slice(5), 'Change scene', (s) => { s.view = f(now); }, 'film-view');
   if (now) set((s) => ({ moved: { ...s.moved, [movedKey(key, round)]: f(now) } }));
 }
 
@@ -92,9 +106,16 @@ export function resetFraming(key = get().key, round = get().round): void {
 
 export const wasMoved = (s: RenderState, key = s.key): boolean => movedKey(key, s.round) in s.moved;
 
+/** Changes over between pictures and film. */
+export function turnTo(mode: RenderState['mode']): void {
+  if (mode === get().mode) return;
+  const first = scenesOf(getState().project)[0];
+  set({ mode, key: mode === 'pictures' ? 'outside:corner' : `film:${first?.id ?? ''}`, playhead: null, playing: false, round: false, open: null, beside: null, focusing: false });
+}
+
 /** Sets a view up in the middle of the page. */
 export function choose(key: string): void {
-  set({ key, open: null, beside: null, focusing: false, ...(isFloor(key) ? { round: false } : {}) });
+  set({ key, mode: 'pictures', playhead: null, playing: false, open: null, beside: null, focusing: false, ...(isFloor(key) ? { round: false } : {}) });
 }
 
 const patch = (id: string, f: Partial<Picture>): void => set((s) => ({ pictures: s.pictures.map((p) => (p.id === id ? { ...p, ...f } : p)) }));
@@ -116,38 +137,6 @@ function keepLight(id: string, raw: Raw): void {
   }
   set({ lit: [...light.keys()] });
 }
-
-class Developer {
-  private worker: Worker | null = null;
-  private n = 0;
-  private readonly waiting = new Map<number, { yes: (s: DevelopSay) => void; no: (e: Error) => void }>();
-
-  ask(job: Omit<DevelopJob, 'id'>): Promise<DevelopSay> {
-    if (!this.worker) {
-      this.worker = new Worker(new URL('../../render/develop.worker.ts', import.meta.url), { type: 'module', name: 'develop' });
-      this.worker.onmessage = ({ data }: MessageEvent<DevelopSay>) => {
-        const w = this.waiting.get(data.id);
-        this.waiting.delete(data.id);
-        if (data.error) w?.no(new Error(data.error));
-        else w?.yes(data);
-      };
-      this.worker.onerror = (e) => {
-        for (const w of this.waiting.values()) w.no(new Error(e.message || 'The picture could not be developed'));
-        this.waiting.clear();
-        this.worker = null;
-      };
-    }
-    const id = ++this.n;
-    return new Promise((yes, no) => {
-      this.waiting.set(id, { yes, no });
-      this.worker!.postMessage({ ...job, id } satisfies DevelopJob);
-    });
-  }
-}
-
-/* One worker answers at once, the other does the large ones. */
-const quick = new Developer();
-const slow = new Developer();
 
 const optionsOf = (p: PictureNote): DevelopOptions => developed(p.kind === 'floor' ? { ...p.grade, corners: 0 } : p.grade, p.exposure, p.framing.inside, p.base);
 
@@ -214,7 +203,7 @@ export async function fetchPictures(house: Id): Promise<void> {
 
 // Another house has other views. Pictures that are still being made carry on.
 useStore.subscribe((s, was) => {
-  if (s.project.id !== was.project.id) set({ key: 'outside:corner', round: false, moved: {}, ticks: [], open: null, beside: null, focusing: false });
+  if (s.project.id !== was.project.id) set({ mode: 'pictures', playhead: null, playing: false, snaps: {}, key: 'outside:corner', round: false, moved: {}, ticks: [], open: null, beside: null, focusing: false });
 });
 
 export function remove(id: string): void {
@@ -238,9 +227,14 @@ export function remove(id: string): void {
 
 // ---------- files ----------
 
+/** Ending of a picture's file: films have only one. */
+const fileType = (p: Picture, type: 'png' | 'jpeg'): string => (p.kind === 'film' ? 'mp4' : type === 'png' ? 'png' : 'jpg');
 const fileName = (p: Picture, ext: string): string => `${getState().project.name} - ${p.name}.${ext}`.replace(/[<>:"/\\|?*]/g, '-');
 
+export const filmBytes = (p: Picture): Promise<Uint8Array> => desktop.picture(p.id, p.house);
+
 async function fileOf(p: Picture, type: 'png' | 'jpeg'): Promise<Uint8Array> {
+  if (p.kind === 'film') return filmBytes(p);
   const raw = light.get(p.id);
   if (raw) return (await slow.ask({ of: p.id, light: raw.light, width: raw.width, height: raw.height, options: optionsOf(p), out: type, panorama: p.kind === 'panorama' })).bytes!;
   const png = await desktop.picture(p.id, p.house);
@@ -265,9 +259,9 @@ async function busy<T>(text: string, f: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export async function savePicture(p: Picture, type: 'png' | 'jpeg'): Promise<void> {
-  const ext = type === 'png' ? 'png' : 'jpg';
-  const path = await busy('Saving the picture', async () => desktop.saveAs(fileName(p, ext), [{ label: type === 'png' ? 'PNG picture' : 'JPEG picture', ext: [ext] }], await fileOf(p, type)));
+export async function savePicture(p: Picture, type: 'png' | 'jpeg' = 'jpeg'): Promise<void> {
+  const ext = fileType(p, type);
+  const path = await busy(p.kind === 'film' ? 'Saving the film' : 'Saving the picture', async () => desktop.saveAs(fileName(p, ext), [{ label: { mp4: 'MP4 film', png: 'PNG picture', jpg: 'JPEG picture' }[ext]!, ext: [ext] }], await fileOf(p, type)));
   if (path) toast(`Saved ${path.split(/[\\/]/).at(-1)}`, 'good', { label: 'Show in folder', run: () => void desktop.reveal(path) });
 }
 
@@ -276,8 +270,9 @@ export async function saveAll(list: readonly Picture[]): Promise<void> {
   const path = await busy('Saving the pictures', async () => {
     const files: { name: string; bytes: Uint8Array }[] = [];
     for (const p of list) {
-      let name = fileName(p, 'jpg');
-      for (let i = 2; names.has(name); i++) name = fileName({ ...p, name: `${p.name} ${i}` }, 'jpg');
+      const ext = fileType(p, 'jpeg');
+      let name = fileName(p, ext);
+      for (let i = 2; names.has(name); i++) name = fileName({ ...p, name: `${p.name} ${i}` }, ext);
       names.add(name);
       files.push({ name, bytes: await fileOf(p, 'jpeg') });
     }
@@ -298,7 +293,8 @@ export async function copyPicture(p: Picture): Promise<void> {
 
 interface Job {
   project: Project;
-  setup: PictureSetup;
+  /** Nothing for films, which know their own. */
+  setup: PictureSetup | null;
 }
 
 const jobs = new Map<string, Job>();
@@ -332,11 +328,30 @@ export function make(list: { entry: Entry; hour?: Hour }[], open = true): void {
   void run();
 }
 
+/** Queues the film that is set up and starts on it. */
+export function shoot(): void {
+  const { project, prefs: { render: r } } = getState();
+  const scenes = scenesOf(project);
+  if (!scenes.length) return;
+  const f = r.film;
+  const size = filmSize(f.shape, f.lines);
+  const setup: FilmSetup = { ...size, fps: f.fps, fade: f.fade, ends: f.ends, title: project.film?.title ?? project.name, quality: f.quality, samples: f.samples, engine: r.engine, clay: r.clay, straight: r.straight, grade: r.grade };
+  const id = newId('pic');
+  const count = get().pictures.filter((p) => p.kind === 'film' && p.house === project.id).length;
+  jobs.set(id, { project, setup: null });
+  const film: Picture = {
+    id, house: project.id, name: count ? `Film ${count + 1}` : 'Film', at: Date.now(), kind: 'film', ...size, samples: f.quality === 'photo' ? f.samples : 0, clay: r.clay, straight: r.straight, film: { scenes, setup, length: new Script(scenes, f.fps, f.fade).seconds },
+    key: `film:${scenes[0]!.id}`, framing: scenes[0]!.view, grade: r.grade, exposure: 0, base: { look: project.settings.look, exposure: project.settings.exposure }, device: '', seconds: 0, thumb: '', state: 'waiting', stage: 'scene', done: 0, left: null, face: null,
+  };
+  set((s) => ({ pictures: [film, ...s.pictures], playhead: null, playing: false, open: id, beside: null }));
+  void run();
+}
+
 /** Makes a picture once more, of the design as it is now. */
 export function again(p: Picture): void {
   const { project, prefs: { render: r } } = getState();
   const id = newId('pic');
-  jobs.set(id, { project: inLightOf(project, p.framing), setup: { kind: p.kind, width: p.width, height: p.height, samples: p.samples, engine: r.engine, clay: p.clay, straight: p.straight, levelId: p.framing.levelId } });
+  jobs.set(id, p.kind === 'film' ? { project, setup: null } : { project: inLightOf(project, p.framing), setup: { kind: p.kind, width: p.width, height: p.height, samples: p.samples, engine: r.engine, clay: p.clay, straight: p.straight, levelId: p.framing.levelId } });
   const next: Picture = { ...p, id, at: Date.now(), state: 'waiting', stage: 'scene', done: 0, left: null, face: null, error: undefined, thumb: '' };
   set((s) => ({ pictures: [next, ...s.pictures.filter((q) => q.id !== p.id || q.state === 'done')], open: id, beside: null }));
   void run();
@@ -367,12 +382,32 @@ async function run(): Promise<void> {
       stopping = { id: next.id, by };
       patch(next.id, { state: 'working' });
       try {
-        if (!studio) {
+        const { film } = next;
+        if (!studio && film?.setup.quality !== 'quick') {
           const live = liveView();
           const { tracer, giveBack } = await live.borrow();
           studio = new Studio(tracer, giveBack, () => live.built);
         }
-        const raw = await studio.paint(job.project, next.framing, job.setup, {
+        if (film) {
+          const got = await makeFilm(job.project, film.scenes, film.setup, studio, !liveView().software, {
+            signal: by.signal,
+            progress: (stage, done, left) => patch(next.id, { stage, done, left }),
+            face: (image) => putFace(next.id, image),
+          });
+          if (!got) {
+            drop(next.id);
+            continue;
+          }
+          const pixels = (next.width * next.height * film.length * film.setup.fps) / 1e6;
+          if (film.setup.quality === 'quick') setRender({ speed: { ...getState().prefs.render.speed, film: pixels / got.seconds } });
+          patch(next.id, { device: got.device, seconds: got.seconds, thumb: got.thumb });
+          await desktop.keepPicture(next.id, next.house, JSON.stringify(noteOf(pictureOf(next.id)!)), got.bytes);
+          patch(next.id, { state: 'done', done: 1, left: null });
+          last = pictureOf(next.id) ?? null;
+          made++;
+          continue;
+        }
+        const raw = await studio!.paint(job.project, next.framing, job.setup!, {
           signal: by.signal,
           progress: (stage, done, left) => patch(next.id, { stage, done, left }),
           preview: (rgb, width, height, exposure) => void showFace(next.id, rgb, width, height, exposure),
@@ -405,12 +440,20 @@ async function run(): Promise<void> {
   if (get().pictures.some((p) => p.state === 'waiting' && jobs.has(p.id))) return run();
   if (last && getState().workspace !== 'render') {
     const { id, name } = last;
-    toast(made === 1 ? `The picture of ${name} is ready` : `${made} pictures are ready`, 'good', { label: 'Show', run: () => { set({ open: id, beside: null }); setState({ workspace: 'render' }); } });
+    toast(made === 1 ? (last.kind === 'film' ? `${name} is ready` : `The picture of ${name} is ready`) : `${made} pictures are ready`, 'good', { label: 'Show', run: () => { set({ open: id, beside: null }); setState({ workspace: 'render' }); } });
   }
 }
 
 function drop(id: string): void {
   set((s) => ({ pictures: s.pictures.filter((p) => p.id !== id), open: s.open === id ? null : s.open, beside: s.beside === id ? null : s.beside }));
+}
+
+/** Shows how far a picture has come, and lets go of the look before. */
+function putFace(id: string, face: ImageBitmap): void {
+  const old = pictureOf(id)?.face;
+  patch(id, { face });
+  // Whoever still draws the old one does so before the next frame.
+  if (old) setTimeout(() => old.close(), 200);
 }
 
 const facing = new Set<string>();
@@ -423,10 +466,7 @@ async function showFace(id: string, rgb: Light, width: number, height: number, e
     const p = pictureOf(id);
     if (!p) return;
     const { bitmap } = await quick.ask({ of: `${id} face`, light: rgb.slice(), width, height, options: { ...optionsOf({ ...p, exposure }), bloom: 0 }, out: 'show' });
-    const old = pictureOf(id)?.face;
-    patch(id, { face: bitmap! });
-    // Whoever still draws the old one does so before the next frame.
-    if (old) setTimeout(() => old.close(), 200);
+    putFace(id, bitmap!);
   } finally {
     facing.delete(id);
   }
@@ -449,6 +489,16 @@ export function guess(count: number, round: boolean, card: boolean): number | nu
   if (!speed) return null;
   const px = round ? (r.round * r.round) / 2 : r.width * r.height;
   return count * ((px * r.samples) / 1e6 / speed + 4);
+}
+
+/** Seconds that a film with the present settings takes, once this computer has made something like it. */
+export function guessFilm(frames: number, card: boolean): number | null {
+  const r = getState().prefs.render;
+  const { width, height } = filmSize(r.film.shape, r.film.lines);
+  const px = (frames * width * height) / 1e6;
+  if (r.film.quality === 'quick') return r.speed.film ? px / r.speed.film : null;
+  const speed = r.speed[card && r.engine !== 'cpu' ? 'gpu' : 'cpu'];
+  return speed ? (px * r.film.samples) / speed + frames * 0.6 : null;
 }
 
 export interface Card {

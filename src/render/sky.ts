@@ -264,6 +264,8 @@ export interface SkyOptions {
   /** Colour of the land at the horizon, linear. */
   ground?: Vec3;
   seed?: number;
+  /** How far the wind has moved the clouds. One is about the width of a large cloud. */
+  drift?: number;
 }
 
 /** Paints the sky as a panorama and works out the sun's light at ground level. */
@@ -341,6 +343,7 @@ export function makeSky(o: SkyOptions): Sky {
   };
 
   const field = p.cover > 0 ? new CloudField(o.seed ?? 3) : null;
+  const drift = o.drift ?? 0;
   const zenith = clear(1, 0);
   const sunAz = Math.atan2(dir[0], dir[2]);
   const amb: Vec3 = [0, 1, 2].map((c) => zenith[c]! * 1.4 + (sunE[c]! * Math.max(0, muSun) * 0.05) / Math.PI) as Vec3;
@@ -368,8 +371,8 @@ export function makeSky(o: SkyOptions): Sky {
         col = clear(Math.max(0, el), da);
         if (field && el > 0) {
           const e = el + 0.045;
-          const cx = (Math.sin(phi) * s * 1.15) / e;
-          const cy = (Math.cos(phi) * s * 1.15) / e;
+          const cx = (Math.sin(phi) * s * 1.15) / e + drift;
+          const cy = (Math.cos(phi) * s * 1.15) / e + drift * 0.4;
           const n = field.density(cx, cy);
           const a = smooth(Math.max(0, Math.min(1, (n - (1 - p.cover)) * p.sharp + 0.3 * p.cover))) * Math.min(1, el * 9);
           if (a > 0.003) {
@@ -393,9 +396,11 @@ export function makeSky(o: SkyOptions): Sky {
         const g: Vec3 = [ground[0] * e, ground[1] * e, ground[2] * e];
         col = [0, 1, 2].map((c) => g[c]! * (1 - haze) + Math.min(hz[c]!, lumOf(hz) * 1.4) * haze) as Vec3;
       }
-      data[i] = col[0];
-      data[i + 1] = col[1];
-      data[i + 2] = col[2];
+      // After dusk the light of the night sky is what remains.
+      const k = el < 0 ? 0.12 : 0.35 + 0.65 * (1 - el) ** 3;
+      data[i] = Math.max(col[0], 0.0011 * k);
+      data[i + 1] = Math.max(col[1], 0.0018 * k);
+      data[i + 2] = Math.max(col[2], 0.0042 * k);
     }
   }
   return finish(data, w, h, dir, sunE, 0.27, position);

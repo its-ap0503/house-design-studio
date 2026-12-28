@@ -110,11 +110,11 @@ export class Studio {
     this.giveBack();
   }
 
-  private async load(project: Project, s: PictureSetup, gpu: GpuTracer | null, signal: AbortSignal): Promise<void> {
+  private async load(project: Project, s: PictureSetup, gpu: GpuTracer | null, signal: AbortSignal, drift = 0): Promise<void> {
     const { settings: set } = project;
     const size = s.width * s.height > 3e6 ? 1024 : 512;
     const lid = s.kind === 'floor';
-    const key = JSON.stringify([set.sun, set.sky, set.lamps, set.north, set.place, lid ? s.levelId : '', size, Boolean(gpu)]);
+    const key = JSON.stringify([set.sun, set.sky, set.lamps, set.north, set.place, lid ? s.levelId : '', size, Boolean(gpu), drift]);
     const { from } = this;
     const same = from && from.project.entities === project.entities && from.project.materials === project.materials && from.project.facade === project.facade && from.project.levels === project.levels && from.project.site === project.site;
     if (same && this.loaded === key) return;
@@ -122,7 +122,7 @@ export class Studio {
     const live = this.ready();
     const { ctx, chunks } = live?.project === project ? live : builder.build(project);
     this.from = { project, ctx, chunks };
-    const sky = await skyPicture({ kind: set.sky, lat: set.place.lat, north: set.north, sun: set.sun, width: 1024 });
+    const sky = await skyPicture({ kind: set.sky, lat: set.place.lat, north: set.north, sun: set.sun, width: 1024, ...(drift ? { drift } : {}) });
     const packed = packScene(project, ctx, chunks, sky, { hide: lid ? LID_AND_FRAME : new Set<PartClass>(['structure']), topLevel: lid ? s.levelId : undefined, cutaway: lid });
     const sets = await Promise.all(packed.textures.map((t) => textureFor(t.material, size)));
     if (signal.aborted) return;
@@ -153,6 +153,35 @@ export class Studio {
       }
     } finally {
       hooks.signal.removeEventListener('abort', stop);
+    }
+  }
+
+  /** One frame of a film: no early looks, and every frame has other noise. With few samples it only tells how bright the view is. Null when it was stopped. */
+  async still(project: Project, shot: Shot, s: PictureSetup, o: { seed: number; drift: number; signal: AbortSignal; meter?: boolean }): Promise<{ light: Float32Array; exposure: number; device: string } | null> {
+    const gpu = s.engine === 'cpu' ? null : await graphicsCard();
+    this.onCard = Boolean(gpu);
+    const stop = (): void => { this.tracer.cancel(); gpu?.cancel(); };
+    o.signal.addEventListener('abort', stop);
+    try {
+      await this.load(project, s, gpu, o.signal, o.drift);
+      if (o.signal.aborted) return null;
+      const by = gpu ?? this.tracer;
+      const { view, shift } = s.straight ? straighten(shot) : { view: shot, shift: 0 };
+      const [width, height, samples] = o.meter ? [240, Math.max(1, Math.round((240 * s.height) / s.width)), 8] : [s.width, s.height, s.samples];
+      const f = await by.frame(view, { width, height, maxDepth: 8, clamp: 12, clay: s.clay, shift, mode: 'perspective' }, o.seed);
+      try {
+        while (f.samples < samples) if (!(await by.sample(f, Math.min(samples - f.samples, gpu ? 8 : 4))) || o.signal.aborted) return null;
+        const got = await this.gathered(f);
+        const exposure = Math.max(-9, Math.min(12, autoExposure(got.sum, f.samples, 4)));
+        const device = gpu ? gpu.name : `Processor, ${this.tracer.threads} threads`;
+        if (o.meter) return { light: new Float32Array(), exposure, device };
+        const light = new Float32Array(width * height * 3);
+        return (await this.clean(got, f, { from: 0, to: height, y0: 0, y1: height }, s, light)) ? { light, exposure, device } : null;
+      } finally {
+        by.release(f);
+      }
+    } finally {
+      o.signal.removeEventListener('abort', stop);
     }
   }
 
