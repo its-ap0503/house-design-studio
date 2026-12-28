@@ -220,7 +220,7 @@ const ROWS: Row[] = [
   // Roofs.
   ['tile-clay', 'Clay roof tiles', 'roofing', 'roof-tile', 1.6, 0.82, '#b5613d', '#803f28', , v(0.6, { cost: 1500, carbon: 22 })],
   ['tile-clay-dark', 'Dark clay roof tiles', 'roofing', 'roof-tile', 1.6, 0.8, '#6d4a3b', '#472e25', , v(0.6, { cost: 1600, carbon: 22 })],
-  ['tile-grey', 'Grey concrete roof tiles', 'roofing', 'roof-tile', 1.6, 0.82, '#6f7173', '#505254', , v(0.4, { cost: 1200, carbon: 19 })],
+  ['tile-concrete', 'Grey concrete roof tiles', 'roofing', 'roof-tile', 1.6, 0.82, '#6f7173', '#505254', , v(0.4, { cost: 1200, carbon: 19 })],
   ['slate-roof', 'Slate roof', 'roofing', 'shingle', 1.4, 0.62, '#525960', '#343a40', , v(0.6, { cost: 3200, carbon: 15 })],
   ['shingle-charcoal', 'Charcoal shingles', 'roofing', 'shingle', 1.4, 0.95, '#48494c', '#2e2f32', , v(0.6, { cost: 950, carbon: 14 })],
   ['shingle-brown', 'Brown shingles', 'roofing', 'shingle', 1.4, 0.95, '#6b5444', '#45352a', , v(0.7, { cost: 950, carbon: 14 })],
@@ -324,6 +324,7 @@ const ROWS: Row[] = [
 
 const LIBRARY = new Map<string, Material>();
 for (const [id, name, category, pattern, scale, roughness, color, color2, color3, extra] of ROWS) {
+  if (LIBRARY.has(id)) throw new Error(`Two materials are called ${id}`);
   LIBRARY.set(id, { id, name, category, pattern, scale, roughness, metalness: 0, color, color2, color3, ...extra });
 }
 

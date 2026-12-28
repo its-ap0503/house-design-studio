@@ -17,7 +17,7 @@ export function readable(angle: number): number {
 }
 
 /** One dimension with its two extension lines and slanted ticks. `mm` is the size of a paper millimetre in model metres. */
-export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, mm: number, opts: { pen?: Pen; text?: string; size?: number; feet?: boolean; /** Longest extension line, paper mm. */ foot?: number } = {}): Prim[] {
+export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, mm: number, opts: { pen?: Pen; text?: string; size?: number; feet?: boolean; /** Longest extension line, paper mm. */ foot?: number; /** Figure under the line instead of on it. */ under?: boolean } = {}): Prim[] {
   const pen = opts.pen ?? PEN;
   const length = dist(a, b);
   if (length < 1e-4) return [];
@@ -38,10 +38,8 @@ export function dimension(a: Vec2, b: Vec2, offset: number, units: UnitSystem, m
   const angle = readable(angleOf(d));
   const up = { x: -Math.sin(angle), y: Math.cos(angle) };
   const wide = textWidth(text, size) * mm;
-  let at = mad(mid(p, q), up, 0.7 * mm);
-  // A figure too long for its gap stands just outside of it.
-  if (wide > length - 0.5 * mm) at = mad(at, up, wide > length * 1.6 ? 0.4 * size * mm : 0);
-  prims.push({ k: 'text', at, text, size: wide > length ? size * 0.85 : size, angle, align: 'center', base: 'bottom', pen: { ...pen, color: 'ink' }, halo: true });
+  const at = mad(mid(p, q), up, (opts.under ? -1.1 : 0.7) * mm);
+  prims.push({ k: 'text', at, text, size: wide > length ? size * 0.85 : size, angle, align: 'center', base: opts.under ? 'top' : 'bottom', pen: { ...pen, color: 'ink' }, halo: true });
   return prims;
 }
 
@@ -88,11 +86,17 @@ export function autoDimensions(g: LevelGeom, units: UnitSystem, mm: number, opts
       });
     });
     const chain = (list: number[], tier: number): void => {
-      const s = tidy(list, 0.04);
+      const s = tidy(list, 0.06);
       const off = depth + (gap + tier * 7) * mm * text;
       const at = (u: number): Vec2 => (along.x ? { x: u, y: edge } : { x: edge, y: u });
       const sign = dot(perp(along), away) > 0 ? 1 : -1;
-      for (let i = 1; i < s.length; i++) out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2, foot: opts.clear ? 4 * text : undefined }));
+      // Figures wider than their gap take turns above and under the line.
+      const tight = (i: number): boolean => i > 0 && i < s.length && textWidth(formatLength(s[i]! - s[i - 1]!, units, { bare: true }), 1.8 * text) * mm > s[i]! - s[i - 1]!;
+      let under = false;
+      for (let i = 1; i < s.length; i++) {
+        under = tight(i) && tight(i - 1) && !under;
+        out.push(...dimension(at(s[i - 1]!), at(s[i]!), sign * off, units, mm, { under, size: 1.8 * text, feet: tier === 0 || s.length > 2 || list.length === 2, foot: opts.clear ? 4 * text : undefined }));
+      }
     };
     let tier = 0;
     if (tiers.includes('openings')) {

@@ -187,7 +187,7 @@ function roomNames(ctx: HouseContext, cut: CutLine, o: UprightStyle): Prim[] {
       if (size < 1.2) continue;
       const at = { x: (span[0] + span[1]) / 2, y: g.level.elevation + g.clearHeight * 0.62 };
       out.push({ k: 'text', at, text: r.room.name, size: size * t, bold: true, align: 'center', base: 'bottom', halo: true, pen: { layer: 'text', weight: 0.2 } });
-      if (!r.room.open) {
+      if (!r.room.open && r.room.roomType !== 'stair') {
         const clear = r.room.ceilingDesign && !['plain', 'open'].includes(r.room.ceilingDesign.style) ? g.clearHeight - r.room.ceilingDesign.drop : g.clearHeight;
         out.push({ k: 'text', at: { x: at.x, y: at.y - 0.9 * o.mm * t }, text: `Clear height ${formatLength(clear, o.units)}`, size: Math.min(1.5, size * 0.8) * t, align: 'center', base: 'top', halo: true, pen: { layer: 'text', weight: 0.15, color: 'soft' } });
       }

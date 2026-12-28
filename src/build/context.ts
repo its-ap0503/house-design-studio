@@ -128,7 +128,7 @@ function horizon(set: PartSet, f: Frame, kind: Site['surroundings'], r: () => nu
 }
 
 const WALLS: readonly MaterialRef[] = ['paint:#e8e1d3:matt', 'paint:#dfe1de:matt', 'paint:#d8c9b3:matt', 'paint:#e6dfe0:matt', 'paint:#c9cfca:matt', 'paint:#d9b99f:matt'];
-const TOPS: readonly MaterialRef[] = ['tile-clay-dark', 'tile-grey', 'shingle-charcoal'];
+const TOPS: readonly MaterialRef[] = ['tile-clay-dark', 'tile-concrete', 'shingle-charcoal'];
 
 /** Simple house to stand next to the plot. */
 function neighbour(set: PartSet, f: Frame, along: number, away: number, w: number, d: number, floors: number, face: number, r: () => number): void {

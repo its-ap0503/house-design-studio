@@ -85,7 +85,8 @@ export function gather(ctx: HouseContext, chunks: readonly Chunk[], o: GatherOpt
       if (i.levelId === lowest && def.mount !== 'wall' && !['pergola', 'ac-outdoor'].includes(i.type)) return null;
       return o.furniture || def.mount === 'wall' ? 'full' : null;
     }
-    if (away(i.position) < 0.02 || (!inside && i.levelId === lowest && def.mount !== 'wall')) return null;
+    // What the cut would only graze, such as a vase, is left out as a whole.
+    if (away(i.position) < Math.max(0.02, Math.min(0.2, Math.min(i.size[0], i.size[1]) / 2)) || (!inside && i.levelId === lowest && def.mount !== 'wall')) return null;
     return o.furniture || def.mount === 'wall' || def.group === 'Bathroom' || def.group === 'Kitchen' ? (plant ? 'outline' : 'full') : null;
   };
 

@@ -3,14 +3,15 @@ import { type HouseContext, resolveRef, roofBase } from '@/build/house';
 import { roofShape } from '@/build/roofs';
 import { roadDirection } from '@/build/site';
 import { GROUND_USES } from '@/build/support';
+import { mixHex } from '@/catalog/colour';
 import { itemDef } from '@/catalog/items';
 import { material } from '@/catalog/materials';
 import { openingMaterials, openingStyle } from '@/catalog/openings';
 import { isBedroom } from '@/catalog/rooms';
 import type { LevelGeom, RoomGeom } from '@/geometry/level';
-import { type Box2, bounds, offsetRegions, pointInRegion, region, ringArea } from '@/geometry/polygon';
+import { type Box2, bounds, innerPoint, offsetRegions, pointInRegion, region, ringArea, subtract } from '@/geometry/polygon';
 import { roofLines } from '@/geometry/roof';
-import { dist, fromAngle, mad, mid, mul, norm, perp, rad, sub } from '@/geometry/vec';
+import { dist, dot, fromAngle, mad, mid, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import type { Item, MaterialRef, Project, SheetSettings, Vec2 } from '@/model/types';
 import { formatArea, formatLength } from '@/model/units';
 import { autoDimensions, dimension } from './dims';
@@ -157,7 +158,14 @@ export function sheetSet(built: Built): SheetSet {
     if (!mark || o.type === 'void') return [];
     // On the side a door does not swing to, and outside of windows.
     const outside = w.wall.role === 'exterior' ? outwards(g, w.wall.a, w.dir, o.t, w.half) : o.flipSide ? -1 : 1;
-    const at = mad(mad(w.wall.a, w.dir, o.t), w.normal, outside * (w.half + 2.1 * mm * t));
+    let at = mad(mad(w.wall.a, w.dir, o.t), w.normal, outside * (w.half + 2.1 * mm * t));
+    for (const v of views) {
+      // The circle at the end of a section line would sit right on top of it.
+      const d = norm(sub(v.b, v.a));
+      const off = dot(sub(at, v.a), perp(d));
+      const need = 4.4 * mm * t;
+      if (w.wall.role === 'exterior' && Math.abs(dot(w.dir, d)) < 0.1 && Math.abs(off) < need) at = mad(at, perp(d), (off < 0 ? -need : need) - off);
+    }
     const up = Math.abs(w.dir.y) > 0.7;
     return [{ k: 'text', at, text: mark, size: 1.5 * t, bold: true, align: 'center', base: 'middle', angle: up ? Math.PI / 2 : 0, halo: true, pen: { layer: 'mark', weight: 0.15, color: colour ? 'accent' : 'ink' } }];
   }));
@@ -180,7 +188,7 @@ export function sheetSet(built: Built): SheetSet {
     };
   };
 
-  add('cover', 'G-00', 'Cover', 'General', () => ({ free: (a) => cover(set, a, t) }));
+  add('cover', 'G-00', 'Cover', 'General', () => ({ free: (a) => cover(set, a, t), keys: () => [{ title: 'About these drawings', lines: [{ text: 'Made for planning and for talking to your builder. An architect and a structural engineer have to check them before work starts.' }] }] }));
 
   add('site', 'A-01', 'Site plan', 'General', () => ({ north: true, views: [siteView(ctx, areas, colour, t)], keys: () => [areaKey(areas, project)] }));
 
@@ -188,6 +196,7 @@ export function sheetSet(built: Built): SheetSet {
     north: true,
     keys: () => [{ title: 'Doors and windows', lines: levelKinds(marks.kinds, g).map((q) => ({ tag: q.mark, text: `${openingStyle(q.sample.style).name}, ${formatLength(q.sample.width, units, { bare: true })} × ${formatLength(q.sample.height, units, { bare: true })}` })) }],
     views: [planView(g, `${g.level.name} plan`, 'full', (mm) => [
+      ...overhead(ctx, i),
       ...keep(g, drawPlan(project, g.level.id, planOptions(mm, {})), (e) => colour || ['Bathroom', 'Kitchen'].includes(itemDef(e.type)?.group ?? '')).flatMap((d) => d.prims), ...openingTexts(g, mm), ...cutMarks(g, mm),
     ])],
   })));
@@ -202,7 +211,7 @@ export function sheetSet(built: Built): SheetSet {
   geoms.forEach((g, i) => add(`ceiling-${g.level.id}`, `A-3${i + 1}`, `${g.level.name} ceiling and lights`, 'Plans', () => ({
     north: true, keys: () => [lampKey(ctx, g)],
     views: [planView(g, `${g.level.name} ceiling plan`, 'overall', (mm) => [
-      ...keep(g, drawPlan(project, g.level.id, planOptions(mm, { rooms: 'none', furniture: false, ceiling: true, services: true, labels: false, dimensions: false })), () => true).filter((d) => d.what !== 'stair' && d.what !== 'void').flatMap((d) => d.prims),
+      ...keep(g, drawPlan(project, g.level.id, planOptions(mm, { rooms: 'none', furniture: true, ceiling: true, services: true, labels: false, dimensions: false })), (e) => overheadItem(e)).filter((d) => d.what !== 'stair' && d.what !== 'void').flatMap((d) => d.prims),
       ...ceilings(g, mm, t, units),
     ])],
   })));
@@ -241,7 +250,7 @@ export function sheetSet(built: Built): SheetSet {
   for (const g of geoms) for (const r of g.rooms) {
     if (!r.room || r.room.hidden || !WALL_ROOMS.includes(r.room.roomType) || r.area < 1.5 || room >= 9) continue;
     const rm = r.room;
-    add(`walls-${rm.id}`, `A-7${++room}`, `${rm.name} walls`, 'Rooms', () => ({ views: wallsOf(built, g, r, colour, furniture, t, units), keys: () => [finishKey(project, r)] }));
+    add(`walls-${rm.id}`, `A-7${++room}`, `${fullName(ctx, g, r)} walls`, 'Rooms', () => ({ views: wallsOf(built, g, r, colour, furniture, t, units), keys: () => [finishKey(project, r)] }));
   }
 
   if (marks.kinds.length) {
@@ -400,7 +409,7 @@ function frame(set: SheetSet, info: SheetInfo, scale: string, keys: Key[], north
   out.push(text(x1 - pad, y + cellH - 2 * k, 'Revision', 1.4 * k, { base: 'top', pen: soft, align: 'right' }), text(x1 - pad, y + 2.6 * k, s.revision || 'R0', 3.2 * k, { bold: true, align: 'right' }));
   y += cellH;
   out.push(line(x0, y, x1, y, 0.35));
-  const facts: [string, string][] = [['Scale', scale || 'None'], ['Date', dateText(p.meta.modifiedAt)], ['Drawn by', p.meta.designer || '–'], ['Paper', PAPER[s.size].label.split(',')[0]!]];
+  const facts: [string, string][] = [['Scale', scale || '–'], ['Date', dateText(p.meta.modifiedAt)], ['Drawn by', p.meta.designer || '–'], ['Paper', PAPER[s.size].label.split(',')[0]!]];
   if (p.meta.number) facts.push(['Project no.', p.meta.number]);
   const rowH = 7.4 * k;
   const rows = Math.ceil(facts.length / 2);
@@ -429,7 +438,7 @@ function frame(set: SheetSet, info: SheetInfo, scale: string, keys: Key[], north
   out.push(line(x0, y, x1, y, 0.35));
   if (north) {
     const r = 7 * k;
-    const c = { x: x1 - pad - r - 1, y: y + r + 5 * k };
+    const c = { x: x0 + strip / 2, y: y + r + 5 * k };
     const n = fromAngle(Math.PI / 2 - rad(p.settings.north));
     const e = perp(n);
     out.push({ k: 'arc', c, r, from: 0, to: Math.PI * 2, pen: INK });
@@ -447,7 +456,7 @@ function frame(set: SheetSet, info: SheetInfo, scale: string, keys: Key[], north
     ...(s.notes ? s.notes.split('\n').filter(Boolean).map((q) => ({ text: q })) : []),
     { text: p.settings.units === 'imperial' ? 'Sizes are in feet and inches.' : 'Sizes are in metres.' }, { text: 'Heights count from the ground, ±0.000.' }, { text: 'Check all sizes on site before work starts.' },
   ] };
-  for (const key of [...keys, ...(info.id === 'cover' ? [] : [general])]) {
+  for (const key of [...keys, general]) {
     if (top - step * 3 < y) break;
     top -= 2 * k;
     out.push(text(x0 + pad, top, key.title, 1.9 * k, { bold: true, base: 'top' }));
@@ -499,6 +508,41 @@ const levelKinds = (kinds: readonly OpeningKind[], g: LevelGeom): OpeningKind[] 
   const here = new Set([...g.walls.values()].flatMap((w) => w.openings.map((o) => o.id)));
   return kinds.filter((k) => k.sample.type !== 'void' && k.ids.some((id) => here.has(id)));
 };
+
+/** Name of a room, with the bedroom it belongs to or its floor when several have the same. */
+function fullName(ctx: HouseContext, g: LevelGeom, r: RoomGeom): string {
+  const { name } = r.room!;
+  const same = ctx.geoms.flatMap((q) => q.rooms.filter((x) => x.room && !x.room.hidden && x.room.name === name).map((x) => ({ q, x })));
+  if (same.length < 2) return name;
+  const beside = (q: LevelGeom, x: RoomGeom): string => {
+    for (const w of q.walls.values()) for (const o of w.openings) {
+      if (o.type === 'window') continue;
+      const c = mad(w.wall.a, w.dir, o.t);
+      const [p, s] = [1, -1].map((k) => q.rooms.find((y) => pointInRegion(mad(c, w.normal, k * (w.half + 0.15)), y.region)));
+      const other = p === x ? s : s === x ? p : undefined;
+      if (other?.room && isBedroom(other.room.roomType)) return other.room.name;
+    }
+    return q.level.name;
+  };
+  const mine = beside(g, r);
+  const twins = same.filter(({ q, x }) => beside(q, x) === mine);
+  return `${name}, ${mine.replace(/^./, (c) => (/ /.test(mine) && !/\d/.test(mine) ? c.toLowerCase() : c))}${twins.length > 1 ? ` ${twins.findIndex(({ x }) => x === r) + 1}` : ''}`;
+}
+
+/** What hangs from the ceiling or lights the wall. */
+const overheadItem = (i: Item): boolean => {
+  const def = itemDef(i.type);
+  return def?.mount === 'ceiling' || (def?.mount === 'wall' && def.group === 'Lighting');
+};
+
+/** Edge of the floor above where it stands out over this one, dashed as usual for things over one's head. */
+function overhead(ctx: HouseContext, i: number): Prim[] {
+  const above = ctx.geoms[i + 1];
+  if (!above) return [];
+  const here = ctx.geoms[i]!.footprint;
+  const slabs = ctx.byKind.slab.filter((s) => !s.hidden && s.levelId === above.level.id && s.use === 'balcony').map((s) => region(s.polygon, s.holes));
+  return subtract([...above.footprint, ...slabs], here).filter((r) => ringArea(r.outer) > 0.5).map((r) => ({ k: 'path', pts: r.outer, closed: true, pen: { layer: 'ceiling', weight: 0.18, color: 'soft', dash: [2.4, 1.2] } }));
+}
 
 /** Ends of a section line with its letter, just outside of the plan. */
 function sectionMark(v: SectionView, b: Box2, mm: number, t: number): Prim[] {
@@ -590,8 +634,9 @@ function ceilings(g: LevelGeom, mm: number, t: number, units: Project['settings'
       continue;
     }
     // Lamps hang in the middle of most rooms, so the text goes a little below it.
-    const y = r.center.y - Math.min((b.maxY - b.minY) * 0.22, 9 * mm * t);
-    lines.forEach((l, i) => out.push({ k: 'text', at: { x: r.center.x, y: y - i * 2.9 * mm * t * k }, text: l, size: (i ? 1.5 : 1.9) * t * k, bold: !i, align: 'center', base: 'middle', halo: true, pen: { layer: 'label', weight: 0.18, color: i ? 'soft' : 'ink' } }));
+    const step = 2.9 * mm * t * k;
+    const y = Math.max(r.center.y - Math.min((b.maxY - b.minY) * 0.22, 9 * mm * t), Math.min(r.center.y + step, b.minY + step * (lines.length - 0.2)));
+    lines.forEach((l, i) => out.push({ k: 'text', at: { x: r.center.x, y: y - i * step }, text: l, size: (i ? 1.5 : 1.9) * t * k, bold: !i, align: 'center', base: 'middle', halo: true, pen: { layer: 'label', weight: 0.18, color: i ? 'soft' : 'ink' } }));
   }
   return out;
 }
@@ -600,7 +645,7 @@ function lampKey(ctx: HouseContext, g: LevelGeom): Key {
   const count = new Map<string, number>();
   for (const i of ctx.byKind.item) {
     const def = itemDef(i.type);
-    if (i.hidden || i.levelId !== g.level.id || !def || (def.mount !== 'ceiling' && !i.light)) continue;
+    if (i.hidden || i.levelId !== g.level.id || !def || (def.mount !== 'ceiling' && !(def.mount === 'wall' && def.group === 'Lighting'))) continue;
     const name = i.name ?? def.name;
     count.set(name, (count.get(name) ?? 0) + 1);
   }
@@ -612,27 +657,29 @@ function roofView(ctx: HouseContext, colour: boolean, t: number): View {
   const { project } = ctx;
   const units = project.settings.units;
   const roofs = ctx.byKind.roof.filter((r) => !r.hidden).map((r) => ({ r, shape: roofShape(r, roofBase(ctx, r)) })).sort((a, b) => a.shape.base - b.shape.base);
-  const all = [...roofs.flatMap((q) => q.shape.outline), ...ctx.geoms.flatMap((g) => g.footprint.flatMap((r) => r.outer))];
+  const lower = ctx.geoms.flatMap((g) => [...g.footprint, ...ctx.byKind.slab.filter((s) => !s.hidden && s.levelId === g.level.id && (s.use === 'balcony' || s.use === 'porch')).map((s) => region(s.polygon, s.holes))]);
+  const all = [...roofs.flatMap((q) => q.shape.outline), ...lower.flatMap((r) => r.outer)];
   const b = bounds(all);
   const pad = 14 * t;
   return {
     title: 'Roof plan',
     guess: (mm) => [(b.maxX - b.minX) / mm + pad * 2, (b.maxY - b.minY) / mm + pad * 2],
     draw: (mm) => {
-      const prims: Prim[] = [];
+      // Floors and terraces further down show beside the roofs.
+      const prims: Prim[] = lower
+        .flatMap((r): Prim[] => [{ k: 'path', pts: r.outer, holes: r.holes, closed: true, pen: { layer: 'wall', weight: 0.2, color: 'soft' }, fill: { color: colour ? '#f4f2ed' : 'paper' } }]);
       for (const { r, shape } of roofs) {
         const ref = resolveRef(project, r.material);
         const m = material(ref, project);
-        prims.push({ k: 'path', pts: shape.outline, closed: true, fill: { color: 'paper' } }, { k: 'path', pts: shape.outline, closed: true, pen: { layer: 'roof', weight: 0.5 }, fill: colour ? { material: ref, color: m.color } : undefined });
+        prims.push({ k: 'path', pts: shape.outline, closed: true, fill: { color: 'paper' } }, { k: 'path', pts: shape.outline, closed: true, pen: { layer: 'roof', weight: 0.5 }, fill: colour ? { color: mixHex(m.color, '#ffffff', 0.55) } : undefined });
         prims.push({ k: 'path', pts: shape.polygon, closed: true, pen: { layer: 'wall', weight: 0.18, color: 'soft', dash: [2.4, 1.2] } });
         if (r.style === 'flat' || r.pitch < 0.5) {
           for (const q of offsetRegions([region(shape.outline)], -Math.min(0.15, 0.04 + (r.parapet ?? 0) * 0.25))) prims.push({ k: 'path', pts: q.outer, closed: true, pen: { layer: 'roof', weight: 0.25 } });
-          const c = bounds(shape.polygon);
-          const m2 = { x: (c.minX + c.maxX) / 2, y: (c.minY + c.maxY) / 2 };
-          const long = c.maxX - c.minX > c.maxY - c.minY ? { x: 1, y: 0 } : { x: 0, y: 1 };
-          const reach = Math.min(1.6, Math.max(c.maxX - c.minX, c.maxY - c.minY) * 0.18);
-          for (const k of [-1, 1]) prims.push(...slopeArrow(mad(m2, long, k * reach * 1.2), mul(long, k), reach, 'Fall 1:100', mm, t));
-          prims.push(...label(m2, [`Flat roof ${heightText(shape.base, units)}`, m.name], mm, t));
+          const { point, radius } = innerPoint(region(shape.outline));
+          const words = [`Flat roof ${heightText(shape.base, units)}`, m.name];
+          const reach = Math.min(1.6, radius * 0.7);
+          if (radius > 7 * mm * t) for (const k of [-1, 1]) prims.push(...slopeArrow(mad(point, { x: 0, y: 1 }, k * (6 * mm * t + reach / 2)), { x: 0, y: k }, reach, 'Fall 1:100', mm, t));
+          if (radius > 3 * mm * t) prims.push(...label(point, words, mm, t));
         } else {
           for (const l of roofLines(shape.planes, shape.outline)) {
             if (l.kind === 'eave' || l.kind === 'rake') continue;
@@ -703,7 +750,7 @@ function areaKey(a: HouseAreas, p: Project): Key {
   const u = p.settings.units;
   return { title: 'Areas', lines: [
     { text: `Plot ${formatArea(a.plot, u)}` }, { text: `Built-up area ${formatArea(a.builtUp, u)}` }, { text: `Carpet area ${formatArea(a.carpet, u)}` }, { text: `Ground coverage ${Math.round(a.coverage * 100)} %` }, { text: `Floor area ratio ${a.far.toFixed(2)}` },
-    { text: `Setbacks: front ${formatLength(p.site.setbacks.front, u)}, rear ${formatLength(p.site.setbacks.rear, u)}, sides ${formatLength(p.site.setbacks.left, u)} and ${formatLength(p.site.setbacks.right, u)}` },
+    { text: `Setback at the front ${formatLength(p.site.setbacks.front, u)}` }, { text: `Setback at the rear ${formatLength(p.site.setbacks.rear, u)}` }, { text: `Setbacks at the sides ${formatLength(p.site.setbacks.left, u, { bare: true })} and ${formatLength(p.site.setbacks.right, u)}` },
   ] };
 }
 
@@ -837,7 +884,7 @@ function roomSheet(set: SheetSet, a: Box2, t: number): { parts: Placed[] } {
       const m = r.room!;
       const b = bounds(r.region.outer);
       rows.push([
-        `${i + 1}${String(j + 1).padStart(2, '0')}`, m.name, formatArea(r.area, units), `${formatLength(b.maxX - b.minX, units, { bare: true })} × ${formatLength(b.maxY - b.minY, units, { bare: true })}`, m.open ? 'Open' : formatLength(g.clearHeight, units), nameOf(project, m.floor),
+        `${i + 1}${String(j + 1).padStart(2, '0')}`, m.name, formatArea(r.area, units), `${formatLength(cm(b.maxX - b.minX), units, { bare: true })} × ${formatLength(cm(b.maxY - b.minY), units, { bare: true })}`, m.open ? 'Open' : formatLength(g.clearHeight, units), nameOf(project, m.floor),
         `${nameOf(project, m.wall)}${m.dado && m.dado > 0.05 ? `; ${nameOf(project, m.dadoMaterial ?? 'tile-white')} to ${formatLength(m.dado, units)}` : ''}${m.accent && m.accentWalls?.length ? `; accent ${nameOf(project, m.accent)}` : ''}`, m.open === 'sky' ? 'Open to the sky' : nameOf(project, m.ceiling),
       ]);
     });
@@ -848,16 +895,24 @@ function roomSheet(set: SheetSet, a: Box2, t: number): { parts: Placed[] } {
   return { parts: [{ prims, mm: 1, at: { x: 0, y: 0 } }] };
 }
 
+/** To the centimetre, which is as fine as furniture and rooms get measured. */
+const cm = (m: number): number => Math.round(m * 100) / 100;
+
+/** Every kind of piece with its size and the rooms it stands in. A kind that comes in many sizes takes one row only. */
 function furnitureRows(ctx: HouseContext): string[][] {
   const { project } = ctx;
   const units = project.settings.units;
   const list = new Map<string, { group: string; name: string; size: string; rooms: Map<string, number>; n: number }>();
+  const sizes = new Map<string, Set<string>>();
+  const sizeOf = (i: Item): string => i.size.map((s) => formatLength(Math.max(0.01, cm(s)), units, { bare: true })).join(' × ');
+  for (const i of ctx.byKind.item) if (!i.hidden) sizes.set(i.name ?? i.type, (sizes.get(i.name ?? i.type) ?? new Set()).add(sizeOf(i)));
   for (const i of ctx.byKind.item) {
     const def = itemDef(i.type);
     if (i.hidden || !def || def.group === 'Plants' || def.group === 'Vehicles') continue;
     const g = ctx.geoms.find((q) => q.level.id === i.levelId);
-    const where = g?.rooms.find((r) => pointInRegion(i.position, r.region))?.room?.name ?? 'Outside';
-    const size = i.size.map((s) => formatLength(s, units, { bare: true })).join(' × ');
+    const where = g && i.z > g.level.height - 0.1 ? 'Roof' : g?.rooms.find((r) => pointInRegion(i.position, r.region))?.room?.name ?? 'Outside';
+    const kinds = sizes.get(i.name ?? i.type)!.size;
+    const size = kinds > 4 ? `${kinds} sizes` : sizeOf(i);
     const name = i.name ?? def.name;
     const key = `${def.group}|${name}|${size}`;
     const e = list.get(key) ?? { group: def.group, name, size, rooms: new Map(), n: 0 };
