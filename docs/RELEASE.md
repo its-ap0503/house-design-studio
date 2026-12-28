@@ -1,6 +1,14 @@
 **Installing:** download `House-Design-Studio-Setup-1.1.0.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
 
+**New in 1.1.0**
+
+- A picture of every one of the 1,060 homes
+- Switches, sockets, circuits, taps, pipes and drains set out in one press, in 3D and on their own sheets
+- The homes themselves are better: larger kitchens, more daylight, walls and roofs that keep the heat out, windows a child cannot fall out of
+
+**What it does**
+
 - 1,060 furnished homes to start from, every part of them can be changed
 - Plan and 3D side by side, tracing of PDF plans and pictures
 - Structure to Indian, American or European codes, wiring and water set out in one press, blueprints as PDF and DXF
