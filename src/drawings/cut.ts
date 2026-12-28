@@ -312,8 +312,7 @@ export function cutHouse(ctx: HouseContext, cut: CutLine): HouseCut {
         const lo = y0 + Math.max(0.15, f.depth * 0.45);
         add('concrete', [region([{ x: a, y: lo }, { x: b, y: lo }, { x: Math.min(b, m + 0.22), y: y0 + f.depth }, { x: Math.max(a, m - 0.22), y: y0 + f.depth }])], f.id);
       }
-      const c = ctx.byKind.column.find((q) => q.id === f.columnId);
-      if (c) for (const [p, q] of crossRegion(region(orientedRect(c.position, c.width, c.depth, rad(c.rotation))), cut)) add('concrete', [box(p, q, y0 + f.depth, 0)], f.id);
+      for (const c of ctx.byKind.column) if (f.columns?.includes(c.id)) for (const [p, q] of crossRegion(region(orientedRect(c.position, c.width, c.depth, rad(c.rotation))), cut)) add('concrete', [box(p, q, y0 + f.depth, 0)], f.id);
     }
   }
   return { pieces: merge(out), ground: 0 };

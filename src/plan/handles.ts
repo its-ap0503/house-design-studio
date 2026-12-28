@@ -224,7 +224,7 @@ export function handlesFor(p: Project, id: Id, c: HandleContext): Handle[] {
     case 'footing':
       return boxHandles(c, e.position, e.width, e.length, rad(e.rotation), { min: [0.4, 0.4], max: [12, 12], label: 'Resize footing' }, (q, centre, w, d) => {
         const k = get(q, id, 'footing')!;
-        if (!k.columnId) k.position = centre;
+        if (!k.columns?.length) k.position = centre;
         k.width = w;
         k.length = d;
       });

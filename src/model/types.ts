@@ -232,6 +232,8 @@ export interface Column extends EntityBase {
   /** Purely visual, ignored by the structural model. */
   decorative?: boolean;
   height?: number;
+  /** Set out by the app. Goes away when the structure is set out again, unless it has been changed by hand. */
+  auto?: boolean;
 }
 
 export interface Beam extends EntityBase {
@@ -245,6 +247,7 @@ export interface Beam extends EntityBase {
   rebar?: Rebar;
   /** Which end of the storey it belongs to: carries the floor above or ties the plinth. */
   position: 'top' | 'plinth';
+  auto?: boolean;
 }
 
 export interface Footing extends EntityBase {
@@ -257,8 +260,11 @@ export interface Footing extends EntityBase {
   /** Underside of the footing below ground level, m. */
   founding: number;
   rotation: number;
-  columnId?: Id;
+  /** Columns that stand on it. */
+  columns?: Id[];
+  /** Bars along the width and along the length, bottom layer. */
   rebar?: Rebar;
+  auto?: boolean;
 }
 
 export interface Item extends EntityBase {
@@ -455,21 +461,33 @@ export interface CameraView {
 }
 
 export interface StructureSettings {
-  system: 'rcc-frame' | 'load-bearing' | 'steel-frame' | 'timber-frame';
-  /** Characteristic cylinder or cube strength label, MPa. */
+  system: 'rcc-frame' | 'load-bearing' | 'steel-frame';
+  /** Characteristic strength, MPa: of cubes with the Indian codes, of cylinders with the others. */
   concrete: number;
   /** Yield strength of the bars, MPa. */
   steel: number;
   /** Safe bearing capacity of the soil, kN/m2. */
   soil: number;
+  /** What the ground does to an earthquake. */
+  ground: 'hard' | 'medium' | 'soft';
+  /** Underside of the footings below ground level, m. */
   foundingDepth: number;
   seismicZone: 'II' | 'III' | 'IV' | 'V' | 'none';
+  /** Bars detailed so that the frame bends without breaking in an earthquake. */
+  ductile: boolean;
   /** Basic wind speed, m/s. */
   wind: number;
+  terrain: 'open' | 'country' | 'suburb' | 'city';
+  /** kN/m2 */
   liveFloor: number;
   liveRoof: number;
   finishes: number;
+  /** Longest span to aim for when the frame is set out, m. */
   maxSpan: number;
+  /** Smallest side of a column, m. */
+  columnMin: number;
+  /** Outline of the walls and slabs when the structure was last set out. */
+  setOutFor?: string;
 }
 
 export interface ProjectMeta {

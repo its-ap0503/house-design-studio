@@ -176,12 +176,13 @@ export function remove(p: Project, ids: readonly Id[]): Id[] {
   const gone = new Set(ids.filter((id) => p.entities[id] && !p.entities[id]!.locked));
   for (const e of Object.values(p.entities)) {
     if (e.kind === 'opening' && gone.has(e.wallId)) gone.add(e.id);
-    if (e.kind === 'footing' && e.columnId && gone.has(e.columnId)) gone.add(e.id);
+    if (e.kind === 'footing' && e.columns?.length && e.columns.every((c) => gone.has(c))) gone.add(e.id);
   }
   for (const id of gone) delete p.entities[id];
   for (const e of Object.values(p.entities)) {
     if (e.kind === 'room' && e.accentWalls?.some((w) => gone.has(w))) e.accentWalls = e.accentWalls.filter((w) => !gone.has(w));
     if (e.kind === 'service' && e.link?.some((l) => gone.has(l))) e.link = e.link.filter((l) => !gone.has(l));
+    if (e.kind === 'footing' && e.columns?.some((c) => gone.has(c))) e.columns = e.columns.filter((c) => !gone.has(c));
   }
   return [...gone];
 }
@@ -212,7 +213,7 @@ export function paste(p: Project, source: readonly Entity[], delta: Vec2, levelI
       e.groupId = groups.get(e.groupId);
     }
     if (e.kind === 'opening') e.wallId = map.get(e.wallId)!;
-    if (e.kind === 'footing' && e.columnId) e.columnId = map.get(e.columnId);
+    if (e.kind === 'footing' && e.columns) e.columns = e.columns.map((c) => map.get(c)).filter((c) => c !== undefined);
     if (e.kind === 'room' && e.accentWalls) e.accentWalls = e.accentWalls.map((w) => map.get(w)).filter((w) => w !== undefined);
     if (e.kind === 'service' && e.link) e.link = e.link.map((w) => map.get(w)).filter((w) => w !== undefined);
     p.entities[e.id] = e;

@@ -34,13 +34,17 @@ export const DEFAULT_STRUCTURE: StructureSettings = {
   concrete: 25,
   steel: 500,
   soil: 180,
+  ground: 'medium',
   foundingDepth: 1.5,
   seismicZone: 'IV',
+  ductile: true,
   wind: 47,
+  terrain: 'suburb',
   liveFloor: 2,
   liveRoof: 1.5,
   finishes: 1.5,
   maxSpan: 5,
+  columnMin: 0.3,
 };
 
 export const DEFAULT_SHEETS: SheetSettings = { size: 'A3', style: 'ink', excluded: [], revision: 'R0' };
