@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+vendor/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+test-results/
+/shots/
