@@ -1,4 +1,4 @@
-import type { Vec2 } from '@/model/types';
+import type { MaterialRef, Vec2 } from '@/model/types';
 
 /** How a line is drawn on paper. Weights are real pen widths in millimetres. */
 export interface Pen {
@@ -6,13 +6,19 @@ export interface Pen {
   weight: number;
   /** Dash pattern in paper millimetres. */
   dash?: number[];
-  color?: string;
+  /** A tone of the drawing's look, or #rrggbb. Ink when missing. */
+  color?: Tone | string;
 }
+
+/** Colours that depend on the look of the drawing. */
+export type Tone = 'ink' | 'soft' | 'faint' | 'paper' | 'poche' | 'accent';
 
 export type HatchKind = 'none' | 'solid' | 'diagonal' | 'cross' | 'brick' | 'concrete' | 'earth' | 'insulation' | 'tile' | 'timber' | 'gravel' | 'grass' | 'water';
 
 export interface Fill {
-  color?: string;
+  color?: Tone | string;
+  /** Material whose texture is shown on coloured plans. `color` stands in for it elsewhere. */
+  material?: MaterialRef;
   opacity?: number;
   hatch?: HatchKind;
   /** Hatch spacing in paper millimetres. */
