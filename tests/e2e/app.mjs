@@ -108,6 +108,11 @@ try {
   await page.keyboard.press('Control+3');
   await page.waitForTimeout(6000);
   await shot('blueprints');
+  await page.getByRole('button', { name: 'Set out wiring and water' }).click();
+  await until('sheets for wiring and water are added', () => page.locator('.set-row', { hasText: 'Circuits' }).count(), 40);
+  await page.locator('.set-row button', { hasText: 'Ground floor wiring' }).click();
+  await page.waitForTimeout(3000);
+  await shot('wiring');
   await page.getByRole('button', { name: 'Save as PDF' }).click();
   await until('the blueprints are saved as PDF', () => made('.pdf').length === 1, 120);
   must(readFileSync(join(files, made('.pdf')[0])).subarray(0, 5).toString() === '%PDF-', 'the PDF is one');

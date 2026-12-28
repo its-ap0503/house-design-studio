@@ -407,6 +407,13 @@ function freeCorner(s: Space, inset: number, used: readonly Vec2[] = []): Vec2 |
   return best?.p ?? null;
 }
 
+/** The house with its points, or with those the app would set out when there are none yet. */
+export function withPoints(ctx: HouseContext): HouseContext {
+  if (ctx.byKind.service.some((s) => SERVICES[s.type].group !== 'water')) return ctx;
+  const service = setOutPoints(ctx);
+  return { ...ctx, project: { ...ctx.project, entities: { ...ctx.project.entities, ...Object.fromEntries(service.map((s) => [s.id, s])) } }, byKind: { ...ctx.byKind, service } };
+}
+
 /** Says in short which rooms, doors and furniture a house has, to notice when points no longer fit it. */
 export function pointsMark(p: Project): string {
   let h = 0x811c9dc5;

@@ -46,8 +46,9 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 1. **Pictures** (`npm run tools`, `npm run pictures`): all 26 interiors, 36 doors and windows and 347 pieces are in `public/pictures`. The 1,060 designs are being rendered in the
    cloud (`scripts/pictures-all.mjs`, about 9 s each); PNG files in `out/pictures`, packed with `scripts/webp.mjs`. Look at a contact sheet before committing them.
-2. **Windows**: release run on GitHub (*Windows*, input `release`) builds the installer, uses the installed app from start to end and puts it on the Releases page.
-   Full run of 28 December: everything worked. Not tried yet: portable version, uninstalling.
+2. **Windows**: version 1.0.0 is on the Releases page since 28 December (without most pictures of the homes, without wiring and water). On the Windows machine it installed, opened
+   files, saved, made blueprints, a photo and a film, cleaned a picture and was removed again. Not tried yet: the portable version, a real graphics card.
+   Next release: raise the version in `package.json`, then run *Windows* on GitHub with `release`.
 
 ## Now: pictures and graphics card
 

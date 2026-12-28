@@ -15,6 +15,8 @@ import { GREY_SKY, type LightResult, darkRoom, houseLight } from './light';
 import { type Measures, type RoomFact, measure } from './measure';
 import { type PermitResult, housePermit, permitFindings } from './permit';
 import { type SoundResult, houseSound, soundFindings } from './sound';
+import { type Supply, shareOut } from '@/services/circuits';
+import { withPoints } from '@/services/points';
 import { type VastuResult, houseVastu, vastuFindings } from './vastu';
 
 /* Everything the app can tell about a house, in one go. */
@@ -33,6 +35,8 @@ export interface Insights {
   ease: EaseResult;
   vastu: VastuResult;
   energy: EnergyResult;
+  /** What to ask the electricity company for. */
+  supply: Pick<Supply, 'connected' | 'demand' | 'phases' | 'main'>;
   water: WaterResult;
   carbon: CarbonResult;
   findings: Finding[];
@@ -114,6 +118,7 @@ export function insights({ ctx, m, areas, light, comfort }: Looked, take: FrameT
   const ease = houseEase(ctx, m);
   const vastu = houseVastu(ctx, m);
   const energy = houseEnergy(ctx, m, comfort, cost.groups.find((g) => g.id === 'power')?.lines.find((l) => l.key === 'solar')?.rate ?? project.rates.solar);
+  const { connected, demand, phases, main } = shareOut(withPoints(ctx));
   const water = houseWater(ctx, m);
   const carbon = houseCarbon(ctx, m, frame, energy);
   const findings: Finding[] = [];
@@ -129,7 +134,7 @@ export function insights({ ctx, m, areas, light, comfort }: Looked, take: FrameT
     findings.push(...energyFindings(ctx, energy), ...waterFindings(ctx, water), ...carbonFindings(carbon, blocks.length ? { label: 'Change the outside walls', set: blocks } : undefined, saved));
   }
   findings.sort(byTone);
-  return { rooms: m.rooms, names, areas, permit, frame, cost, light, comfort, sound, ease, vastu, energy, water, carbon, findings };
+  return { rooms: m.rooms, names, areas, permit, frame, cost, light, comfort, sound, ease, vastu, energy, supply: { connected, demand, phases, main }, water, carbon, findings };
 }
 
 export const findingsOf = (i: Insights, t: Topic): Finding[] => i.findings.filter((f) => f.topic === t);

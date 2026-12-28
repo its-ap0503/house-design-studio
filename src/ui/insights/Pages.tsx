@@ -305,6 +305,13 @@ function Energy({ project, told }: { project: Project; told: Insights }) {
       ].sort((a, b) => b.value - a.value)} />
       <h3>Used against made</h3>
       <Bars rows={[{ name: 'Used', value: e.total, text: `${units0(e.total)}, ${money(e.total * e.tariff)}` }, { name: e.panels ? `Made by ${e.panels} panels` : 'Made now', value: e.makes, text: units0(e.makes), soft: true }, ...(more ? [{ name: `Made by ${e.advised} panels`, value: e.advised * e.onePanel, text: `${units0(e.advised * e.onePanel)}, ${money(e.advised * e.onePanel * e.tariff)}`, soft: true }] : [])]} />
+      <h3>Supply from the grid</h3>
+      <table className="data"><tbody>
+        <tr><td>Everything switched on at once</td><td className="num">{(told.supply.connected / 1000).toFixed(1)} kW</td></tr>
+        <tr><td>Likely to run together</td><td className="num">{(told.supply.demand / 1000).toFixed(1)} kW</td></tr>
+        <tr><td>Connection to ask for</td><td className="num">{Math.ceil(told.supply.demand / 1000)} kW, {told.supply.phases === 3 ? 'three phases' : 'one phase'}</td></tr>
+        <tr><td>Main switch</td><td className="num">{told.supply.main} A</td></tr>
+      </tbody></table>
       <h3>Solar panels</h3>
       <table className="data"><tbody>
         <tr><td>Sunshine on a flat square metre</td><td className="num">{climateOf(project).sun.toFixed(1)} kWh a day</td></tr>
