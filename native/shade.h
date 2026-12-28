@@ -228,7 +228,7 @@ static void fetch_surface(const Scene *s, const Hit *h, V3 o, V3 d, const Camera
   q->p = mad3(o, d, h->t);
   q->base = v3(m->r, m->g, m->b);
   q->rough = m->rough;
-  if (cam->flags & 1u) {
+  if (cam->flags & CAM_CLAY) {
     /* Clay look: one light grey for everything that is not glass. */
     if (!(m->flags & (MAT_GLASS | MAT_WATER))) {
       q->base = v3(0.72f, 0.71f, 0.69f);
@@ -238,7 +238,7 @@ static void fetch_surface(const Scene *s, const Hit *h, V3 o, V3 d, const Camera
   if (m->detail_tex >= 0) {
     float dt[4];
     tex_detail(s, m->detail_tex, uu, vv, dt);
-    if (!(cam->flags & 1u)) q->rough = dt[2];
+    if (!(cam->flags & CAM_CLAY)) q->rough = dt[2];
     float nx = (dt[0] * 2.f - 1.f) * m->relief, ny = (dt[1] * 2.f - 1.f) * m->relief;
     if (nx * nx + ny * ny > 1e-6f) {
       float du1 = b->u - a->u, dv1 = b->v - a->v, du2 = c->u - a->u, dv2 = c->v - a->v;
@@ -568,10 +568,15 @@ static V3 radiance(const Scene *s, const Camera *cam, V3 o, V3 d, Rng *r, Aov *a
   float window_total = 0.f;
   int depth = 0, passes = 0, wet = 0;
   float tmin = 0.f;
+  /* The first pane in front of the camera is followed both ways, because either side can be far brighter than the other. */
+  int split = 0;
+  V3 ro = o, rd = d, rthr = v3(0, 0, 0);
+follow:
   for (;;) {
     Hit h;
     float limit = depth == 0 ? INF : cam->clamp;
     if (!trace(s, o, d, tmin, INF, &h)) {
+      if (depth == 0 && (cam->flags & CAM_NO_SKY)) break;
       V3 e = s->env_sum > 0.f ? env_lookup(s, d) : v3(0, 0, 0);
       if (pdf <= 0.f && dot3(d, s->sun_dir) > s->sun_cos) {
         float solid = 2.f * PI * (1.f - s->sun_cos);
@@ -598,7 +603,16 @@ static V3 radiance(const Scene *s, const Camera *cam, V3 o, V3 d, Rng *r, Aov *a
       /* A clear pane does not bend light, it only reflects a little and tints the rest. */
       float f = schlick(0.04f, fabs1(dot3(q.n, d)));
       if (++passes > 24) break;
-      if (rand1(r) < f) {
+      if (depth == 0) {
+        if (!split) {
+          /* Both faces of the pane at once. */
+          f = fmin1(0.98f, 2.f * f / (1.f + f));
+          split = 1;
+          rd = norm3(reflect3(scale3(d, -1.f), q.n));
+          ro = lift(q.p, q.ng, rd);
+          rthr = scale3(thr, f);
+        } else f = 0.f;
+      } else if (rand1(r) < f) {
         d = norm3(reflect3(scale3(d, -1.f), q.n));
         o = lift(q.p, q.ng, d);
         pdf = 0.f;
@@ -607,6 +621,7 @@ static V3 radiance(const Scene *s, const Camera *cam, V3 o, V3 d, Rng *r, Aov *a
         continue;
       }
       thr = mul3(thr, v3(q.base.x, q.base.y, q.base.z));
+      if (split && depth == 0) thr = scale3(thr, 1.f - f);
       if (q.rough > 0.25f) {
         /* Frosted: spread the light a little. */
         float a, b;
@@ -639,7 +654,7 @@ static V3 radiance(const Scene *s, const Camera *cam, V3 o, V3 d, Rng *r, Aov *a
       continue;
     }
 
-    if (q.flags & MAT_EMISSIVE) {
+    if ((q.flags & MAT_EMISSIVE) && !(depth == 0 && (cam->flags & CAM_NO_LAMPS))) {
       float w = 1.f;
       if (pdf > 0.f && s->light_count) {
         float lm = lum3(q.emit);
@@ -688,6 +703,13 @@ static V3 radiance(const Scene *s, const Camera *cam, V3 o, V3 d, Rng *r, Aov *a
     zone = q.zone;
     window_total = zone ? portal_total(s, from, zone) : 0.f;
     depth++;
+  }
+  if (split == 1 && max3(rthr) > 0.f) {
+    split = 2;
+    o = ro; d = rd; thr = rthr;
+    pdf = 0.f; from = ro; wet = 0; passes = 0;
+    depth = 1;
+    goto follow;
   }
   return sum;
 }

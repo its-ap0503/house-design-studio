@@ -165,7 +165,11 @@ typedef struct {
   u32 max_depth;
   float clamp;
   float shift_x, shift_y;
-  u32 flags; /* 1: grey clay look */
+  u32 flags;
 } Camera;
+
+#define CAM_CLAY 1u     /* everything in one light grey */
+#define CAM_NO_LAMPS 2u /* lamps seen directly add nothing, because they are counted another way */
+#define CAM_NO_SKY 4u   /* the same for the sky */
 
 #endif

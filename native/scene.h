@@ -390,10 +390,22 @@ static void render_tile(const Scene *s, const Camera *c, u32 x0, u32 y0, u32 x1,
   }
 }
 
-/* Light arriving at a point from all round, as four spherical harmonic terms per colour, plus the share of rays that hit a back face. */
-static void bake_probe(const Scene *s, const Camera *c, V3 p, u32 zone, u32 rays, u32 seed, float *out) {
+INLINE void probe_add(float *out, V3 l, V3 d, float k) {
+  float y[4] = {0.282095f * k, 0.488603f * d.x * k, 0.488603f * d.y * k, 0.488603f * d.z * k};
+  for (int i = 0; i < 4; i++) { out[i * 3] += l.x * y[i]; out[i * 3 + 1] += l.y * y[i]; out[i * 3 + 2] += l.z * y[i]; }
+}
+
+/*
+ * Light arriving at a point from all round, as four spherical harmonic terms per colour, then the share of
+ * rays that hit a back face and the distance of the nearest surface. The sun itself is left out.
+ * Lamps and windows are sampled on their own, because a ray sent anywhere seldom finds them.
+ */
+static void bake_probe(const Scene *s, const Camera *cam, V3 p, u32 zone, u32 rays, u32 seed, float *out) {
   for (int k = 0; k < 16; k++) out[k] = 0.f;
   float inside = 0.f, near = INF;
+  float windows = zone ? portal_total(s, p, zone) : 0.f;
+  Camera c = *cam;
+  c.flags |= CAM_NO_LAMPS | (windows > 0.f ? CAM_NO_SKY : 0u);
   for (u32 i = 0; i < rays; i++) {
     Rng r = {hash_combine(seed, 77u), i, 0};
     float a, b, sn, cn;
@@ -411,17 +423,60 @@ static void bake_probe(const Scene *s, const Camera *c, V3 p, u32 zone, u32 rays
       if (dot3(xform_normal(in->w2o, cross3(e1, e2)), d) > 0.f) inside += 1.f;
       near = fmin1(near, h.t);
     }
-    V3 l = radiance(s, c, p, d, &r, 0, 0);
-    if (!(l.x + l.y + l.z < 1e20f)) continue;
-    l = cap(l, c->clamp);
-    float y[4] = {0.282095f, 0.488603f * d.x, 0.488603f * d.y, 0.488603f * d.z};
-    for (int k = 0; k < 4; k++) { out[k * 3] += l.x * y[k]; out[k * 3 + 1] += l.y * y[k]; out[k * 3 + 2] += l.z * y[k]; }
+    V3 l = radiance(s, &c, p, d, &r, 0, 0);
+    if (l.x + l.y + l.z < 1e20f) probe_add(out, cap(l, c.clamp), d, 4.f * PI / (float)rays);
   }
-  float k = 4.f * PI / (float)rays;
-  for (int i = 0; i < 12; i++) out[i] *= k;
+  u32 n = rays / 2 + 1;
+  if (windows > 0.f) for (u32 i = 0; i < n; i++) {
+    Rng r = {hash_combine(seed, 313u), i, 0};
+    float a, b;
+    rand2(&r, &a, &b);
+    float x = rand1(&r) * windows;
+    const Portal *g = 0;
+    for (u32 k = 0; k < s->portal_count; k++) {
+      float w = portal_weight(&s->portals[k], p, zone);
+      if (w <= 0.f) continue;
+      g = &s->portals[k];
+      x -= w;
+      if (x <= 0.f) break;
+    }
+    if (!g) break;
+    float cu = (a * 2.f - 1.f) * g->hu, cv = (b * 2.f - 1.f) * g->hv;
+    V3 d = norm3(v3(g->c[0] + g->u[0] * cu + g->v[0] * cv - p.x, g->c[1] + g->u[1] * cu + g->v[1] * cv - p.y, g->c[2] + g->u[2] * cu + g->v[2] * cv - p.z));
+    float pdf = portal_pdf(s, p, d, zone, windows);
+    if (pdf <= 1e-6f) continue;
+    V3 vis = trace_shadow(s, p, d, INF);
+    if (max3(vis) > 0.f) probe_add(out, mul3(vis, env_lookup(s, d)), d, 1.f / (pdf * (float)n));
+  }
+  if (s->light_count) for (u32 i = 0; i < n; i++) {
+    Rng r = {hash_combine(seed, 617u), i, 0};
+    float share = zone < s->zone_count && s->zones[zone].light_power > 0.f ? ZONE_SHARE : 0.f;
+    float a = rand1(&r), b, q;
+    rand2(&r, &b, &q);
+    u32 first = 0, count = s->light_count;
+    int own = a < share;
+    if (own) { first = s->zones[zone].light_first; count = s->zones[zone].light_count; a /= share; }
+    else a = (a - share) / (1.f - share);
+    float x = a * (float)count;
+    u32 j = (u32)x;
+    if (j >= count) j = count - 1;
+    const Light *g = &s->lights[first + j];
+    if (x - (float)j >= (own ? g->prob : g->gprob)) g = &s->lights[own ? first + g->alias : g->galias];
+    float su = fsqrt(b), b1 = 1.f - su, b2 = q * su;
+    V3 to = v3(g->v0[0] + g->e1[0] * b1 + g->e2[0] * b2 - p.x, g->v0[1] + g->e1[1] * b1 + g->e2[1] * b2 - p.y, g->v0[2] + g->e1[2] * b1 + g->e2[2] * b2 - p.z);
+    float d2 = dot3(to, to), dist = fsqrt(d2);
+    if (dist < 1e-3f) continue;
+    V3 d = scale3(to, 1.f / dist);
+    float cl = -dot3(norm3(cross3(v3(g->e1[0], g->e1[1], g->e1[2]), v3(g->e2[0], g->e2[1], g->e2[2]))), d);
+    if (cl <= 1e-4f) continue;
+    V3 rad = v3(g->rad[0], g->rad[1], g->rad[2]);
+    float pdf = lamp_area_pdf(s, lum3(rad), g->zone, zone) * fmax1(d2, 0.09f) / cl;
+    if (pdf <= 1e-9f) continue;
+    V3 vis = trace_shadow(s, p, d, dist * 0.999f - 2e-4f);
+    if (max3(vis) > 0.f) probe_add(out, mul3(vis, rad), d, 1.f / (pdf * (float)n));
+  }
   out[12] = inside / (float)rays;
   out[13] = near;
-  (void)zone;
 }
 
 /* Light falling on a small surface at p facing n: total, then the part that comes straight or bounced from the sky and sun. */

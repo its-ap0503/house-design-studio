@@ -1,6 +1,6 @@
 import type { BuiltInstance, BuiltPart, Chunk, PartClass } from '@/build/parts';
 import type { MeshPart } from '@/build/mesh';
-import { hexToRgb, kelvinToRgb, toLinear } from '@/catalog/colour';
+import { hexToRgb, toLinear } from '@/catalog/colour';
 import { material } from '@/catalog/materials';
 import { type TextureSet, UNIT_PATTERNS, hasTexture } from '@/catalog/textures';
 import { openingStyle } from '@/catalog/openings';
@@ -8,6 +8,7 @@ import { type HouseContext, openingSides, roomAt } from '@/build/house';
 import { pointInRegion } from '@/geometry/polygon';
 import { mad } from '@/geometry/vec';
 import type { CameraView, Id, Material, Project, Vec3 } from '@/model/types';
+import { type Glow, glowOf } from './glow';
 import type { Sky } from './sky';
 
 /** Flags shared with native/kernel.h. */
@@ -72,21 +73,27 @@ interface Geometry {
   index: number;
 }
 
+/** Number of every enclosed room for the light engine. The open air is zone 0. */
+export function zonesOf(ctx: HouseContext): Map<string, number> {
+  const zones = new Map<string, number>();
+  for (const g of ctx.geoms) for (const r of g.rooms) if (r.room?.open !== 'sky') zones.set(r.id, zones.size + 1);
+  return zones;
+}
+
+/** Room a point on a level is in, or an empty string outdoors. */
+export function roomKeyAt(ctx: HouseContext, levelId: Id | null, x: number, z: number): string {
+  const g = ctx.geoms.find((q) => q.level.id === levelId);
+  const p = { x, y: -z };
+  for (const r of g?.rooms ?? []) if (pointInRegion(p, r.region)) return r.room?.open === 'sky' ? '' : r.id;
+  return '';
+}
+
 /** Flattens a built house, its materials, windows, lamps and sky into one block of memory for the path tracer. */
 export function packScene(project: Project, ctx: HouseContext, chunks: readonly Chunk[], sky: Sky, opts: PackOptions = {}): PackedScene {
-  const zones = new Map<string, number>();
-  ctx.geoms.forEach((g) => {
-    for (const r of g.rooms) if (r.room?.open !== 'sky') zones.set(r.id, zones.size + 1);
-  });
+  const zones = zonesOf(ctx);
   const zoneOf = (space?: string): number => (space && !opts.cutaway ? (zones.get(space) ?? 0) : 0);
   const levelIndex = new Map(ctx.levels.map((l, i) => [l.id, i]));
-  const zoneAt = (levelId: Id | null, x: number, z: number): number => {
-    const g = ctx.geoms[levelIndex.get(levelId ?? '') ?? -1];
-    if (!g) return 0;
-    const p = { x, y: -z };
-    for (const r of g.rooms) if (pointInRegion(p, r.region)) return zoneOf(r.id);
-    return 0;
-  };
+  const zoneAt = (levelId: Id | null, x: number, z: number): number => zoneOf(roomKeyAt(ctx, levelId, x, z));
   const cut = opts.topLevel ? (levelIndex.get(opts.topLevel) ?? Infinity) : Infinity;
   const visible = (cls: PartClass, levelId: Id | null, entityId: Id | null): boolean =>
     !opts.hide?.has(cls) && (levelIndex.get(levelId ?? '') ?? 0) <= cut && !(entityId && opts.hideEntities?.has(entityId));
@@ -146,29 +153,8 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
     return matRows.length - 1;
   };
 
-  /** How bright each glowing surface of an entity has to be to give the lumens asked for. */
-  const glow = (parts: readonly { part: MeshPart; ref: string }[], lumens: number | null, kelvin: number, on: boolean, scale = 1): ((ref: string) => Vec3 | null) => {
-    const lampsOn = opts.lamps !== false && on;
-    let flux = 0;
-    for (const { part, ref } of parts) {
-      const e = material(ref, project).emission ?? 0;
-      if (e > 0) flux += e * partArea(part) * scale * Math.PI;
-    }
-    const k = lumens !== null && flux > 0 ? (lumens / 1000 / flux) * (opts.lampPower ?? 1) : 1.1;
-    return (ref) => {
-      const m = material(ref, project);
-      if (!m.emission) return null;
-      if (!lampsOn && m.pattern !== 'screen') return null;
-      const l = m.emission * k;
-      if (m.pattern === 'screen' || m.id === 'flame') {
-        const [r, g, b] = m.pattern === 'screen' ? [1, 1, 1] : (hexToRgb(m.color).map(toLinear) as Vec3);
-        return [r * l, g * l, b * l];
-      }
-      const c = kelvinToRgb(kelvin);
-      const lum = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
-      return [(c[0] / lum) * l, (c[1] / lum) * l, (c[2] / lum) * l];
-    };
-  };
+  const glow = (parts: readonly { part: MeshPart; ref: string }[], lumens: number | null, kelvin: number, on: boolean, scale = 1): Glow =>
+    glowOf(project, parts, lumens, kelvin, on, opts, scale);
 
   const geoms = new Map<unknown, Geometry>();
   const geomList: Geometry[] = [];
@@ -190,7 +176,7 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
     if (parts.length) {
       const byEntity = new Map<Id | null, BuiltPart[]>();
       for (const p of parts) if (material(p.material, project).emission) byEntity.set(p.entityId, [...(byEntity.get(p.entityId) ?? []), p]);
-      const glows = new Map<Id | null, (ref: string) => Vec3 | null>();
+      const glows = new Map<Id | null, Glow>();
       for (const [id, list] of byEntity) {
         const lights = chunk.lights.filter((l) => l.entityId === id);
         const on = project.settings.lamps && (!lights.length || lights.some((l) => l.on));
@@ -321,22 +307,6 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
 
 const det = (m: ArrayLike<number>): number =>
   m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
-
-const areas = new WeakMap<Float32Array, number>();
-function partArea(p: MeshPart): number {
-  let a = areas.get(p.positions);
-  if (a !== undefined) return a;
-  a = 0;
-  const v = p.positions;
-  for (let i = 0; i < p.indices.length; i += 3) {
-    const [x, y, z] = [p.indices[i]! * 3, p.indices[i + 1]! * 3, p.indices[i + 2]! * 3];
-    const e1 = [v[y]! - v[x]!, v[y + 1]! - v[x + 1]!, v[y + 2]! - v[x + 2]!];
-    const e2 = [v[z]! - v[x]!, v[z + 1]! - v[x + 1]!, v[z + 2]! - v[x + 2]!];
-    a += 0.5 * Math.hypot(e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!);
-  }
-  areas.set(p.positions, a);
-  return a;
-}
 
 function partZone(p: BuiltPart, zoneAt: (level: Id | null, x: number, z: number) => number): number {
   if (p.cls === 'roof' || p.cls === 'site' || p.cls === 'slab' || p.cls === 'water' || p.cls === 'context') return 0;

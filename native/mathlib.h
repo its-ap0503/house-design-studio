@@ -97,8 +97,13 @@ INLINE void basis(V3 n, V3 *t, V3 *b) {
 }
 
 INLINE f4 splat(float x) { f4 r = {x, x, x, x}; return r; }
+#ifdef __wasm_simd128__
+#define min4(a, b) ((f4)__builtin_wasm_pmin_f32x4((a), (b)))
+#define max4(a, b) ((f4)__builtin_wasm_pmax_f32x4((a), (b)))
+#else
 #define min4 __builtin_elementwise_min
 #define max4 __builtin_elementwise_max
+#endif
 
 #ifdef __wasm__
 #include <wasm_simd128.h>
