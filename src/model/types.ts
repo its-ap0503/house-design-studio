@@ -342,7 +342,7 @@ export interface Underlay extends EntityBase {
 }
 
 export type ServiceType =
-  | 'socket' | 'socket-power' | 'switch' | 'light-point' | 'fan-point' | 'ac-point' | 'data' | 'tv' | 'bell' | 'db'
+  | 'socket' | 'socket-power' | 'switch' | 'light-point' | 'fan-point' | 'exhaust' | 'ac-point' | 'data' | 'tv' | 'bell' | 'db'
   | 'water' | 'hot-water' | 'drain' | 'floor-trap' | 'geyser-point' | 'gas' | 'smoke' | 'camera';
 
 export interface ServicePoint extends EntityBase {
@@ -351,8 +351,14 @@ export interface ServicePoint extends EntityBase {
   position: Vec2;
   z: number;
   rotation: number;
-  /** Points controlled by a switch, or the board a socket belongs to. */
+  /** Points that a switch turns on and off. */
   link?: Id[];
+  /** The lamp, tap or machine it is for. */
+  serves?: Id;
+  /** Electricity it is planned for, W. The usual figure of its kind when missing. */
+  watts?: number;
+  /** Set out by the app, and replaced when it does so again. */
+  auto?: boolean;
 }
 
 export type Entity =

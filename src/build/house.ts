@@ -1,13 +1,13 @@
 import { material } from '@/catalog/materials';
 import { buildOpening, openingMaterials, openingShape, openingStyle } from '@/catalog/openings';
-import { type LevelGeom, type WallFace, type WallGeom, levelGeom, topSlabOf } from '@/geometry/level';
+import { type LevelGeom, type RoomGeom, type WallFace, type WallGeom, levelGeom, topSlabOf } from '@/geometry/level';
 import {
   type Region, bounds, ccw, innerPoint, intersect, offsetRegions, orientedRect, pointInRegion, rectRing, region, simplifyRing, subtract, unionRegions, unionRings,
 } from '@/geometry/polygon';
 import { add, clamp, cross, dist, dot, fromAngle, mad, mul, norm, perp, rad, sub } from '@/geometry/vec';
 import { edgeDepth } from '@/structure/footings';
 import type {
-  Beam, Column, Entity, Footing, Id, Item, Level, MaterialRef, Opening, Project, Railing, Roof, Room, Slab, Stair, Vec2, Vec3,
+  Beam, CeilingDesign, Column, Entity, Footing, Id, Item, Level, MaterialRef, Opening, Project, Railing, Roof, Room, Slab, Stair, Vec2, Vec3,
 } from '@/model/types';
 import { MeshBuilder } from './mesh';
 import { type Chunk, PartSet, flat } from './parts';
@@ -493,7 +493,7 @@ function buildCeiling(set: PartSet, project: Project, room: Room | null, space: 
   const count = design?.downlights ?? 0;
   if (count > 0 && room) {
     const y = design && (design.style === 'tray' || design.style === 'cove') ? top - design.drop : design && design.style !== 'plain' && design.style !== 'open' ? top - 0.001 : top;
-    const spots = lightGrid(pieces, count, design && (design.style === 'tray' || design.style === 'cove') ? design.border / 2 : 0.7);
+    const spots = lightGrid(pieces, count, spotInset(design));
     for (const p of spots) {
       const ring = set.mesh('light', 'white-metal', room.id, { space });
       ring.lathe(p.x, y - 0.006, -p.y, [[0.036, 0.006], [0.036, 0.001], [0.05, 0], [0.052, 0.006]], { seg: 20 });
@@ -502,6 +502,12 @@ function buildCeiling(set: PartSet, project: Project, room: Room | null, space: 
     }
   }
 }
+
+/** How far from the walls the small lamps in a ceiling sit. */
+const spotInset = (design: CeilingDesign | undefined): number => (design && (design.style === 'tray' || design.style === 'cove') ? design.border / 2 : 0.7);
+
+/** Where the small lamps set into a room's ceiling are. */
+export const roomSpots = (r: RoomGeom): Vec2[] => (r.room?.ceilingDesign?.downlights ? lightGrid([r.region], r.room.ceilingDesign.downlights, spotInset(r.room.ceilingDesign)) : []);
 
 /** Spreads lamps evenly around a room, a set distance from the walls. */
 export function lightGrid(pieces: readonly Region[], count: number, inset: number): Vec2[] {

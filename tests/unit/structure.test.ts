@@ -45,6 +45,11 @@ describe('setting out and checking the structure of whole houses', () => {
     expect(r.quantities.steel).toBeGreaterThan(1000);
   });
 
+  it('fixes a steel beam stiffly to its only support', () => {
+    // In this house a short beam sticks out past the beam that carries it.
+    expect(over(analyse(houseContext(house('h255', (p) => { p.structure.system = 'steel-frame'; }))))).toEqual([]);
+  });
+
   it('shakes more in a higher earthquake zone and asks for more steel', () => {
     const [low, high] = (['II', 'V'] as const).map((zone) => analyse(houseContext(house('d120', (p) => { p.structure.seismicZone = zone; }))));
     expect(high!.quake!.push[0] / low!.quake!.push[0]).toBeGreaterThan(3);

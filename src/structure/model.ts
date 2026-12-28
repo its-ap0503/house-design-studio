@@ -203,6 +203,8 @@ export function frameModel(house: HouseContext): FrameModel {
     const wayOf = (m: Member): Vec2 => beamEnds(m.entity as Beam).d;
     for (const m of beamsOn[floor]!) {
       if ((m.entity as Beam).shape !== 'steel') continue;
+      // A beam that sticks out from its only support would swing down if it could turn there.
+      if (m.nodes.filter((n, i) => m.onColumn[i] || beamsOn[floor]!.some((o) => o !== m && o.nodes.includes(n))).length < 2) continue;
       for (const [end, i] of [[0, 0], [1, m.nodes.length - 1]] as const) {
         if (m.onColumn[i] || !m.held[end]) continue;
         const others = beamsOn[floor]!.filter((o) => o !== m && o.nodes.includes(m.nodes[i]!));

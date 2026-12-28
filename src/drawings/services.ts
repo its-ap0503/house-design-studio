@@ -1,25 +1,38 @@
 import type { ServiceType, Vec2 } from '@/model/types';
 import { type Prim, Sketch } from './prims';
 
-export const SERVICES: Record<ServiceType, { label: string; short: string; group: 'electrical' | 'water' | 'safety'; z: number; cost: number }> = {
-  socket: { label: 'Socket, 6 A', short: 'S', group: 'electrical', z: 0.3, cost: 950 },
-  'socket-power': { label: 'Power socket, 16 A', short: 'P', group: 'electrical', z: 0.3, cost: 1450 },
-  switch: { label: 'Switch board', short: 'SB', group: 'electrical', z: 1.2, cost: 1250 },
-  'light-point': { label: 'Light point', short: 'L', group: 'electrical', z: 2.4, cost: 850 },
-  'fan-point': { label: 'Fan point', short: 'F', group: 'electrical', z: 2.7, cost: 950 },
-  'ac-point': { label: 'AC point, 20 A', short: 'AC', group: 'electrical', z: 2.2, cost: 2100 },
+export interface ServiceSpec {
+  label: string;
+  short: string;
+  group: 'electrical' | 'water' | 'safety';
+  /** Usual height above the floor, m. */
+  z: number;
+  /** Typical price of the point with its wires or pipes, INR. */
+  cost: number;
+  /** Electricity to plan for, W, as IS 732 and SP 30 suggest for points whose machine is not known. */
+  watts?: number;
+}
+
+export const SERVICES: Record<ServiceType, ServiceSpec> = {
+  socket: { label: 'Socket, 6 A', short: 'S', group: 'electrical', z: 0.3, cost: 950, watts: 100 },
+  'socket-power': { label: 'Power socket, 16 A', short: 'P', group: 'electrical', z: 0.3, cost: 1450, watts: 1000 },
+  switch: { label: 'Switch board', short: 'SB', group: 'electrical', z: 1.25, cost: 1250 },
+  'light-point': { label: 'Light point', short: 'L', group: 'electrical', z: 2.4, cost: 850, watts: 10 },
+  'fan-point': { label: 'Fan point', short: 'F', group: 'electrical', z: 2.7, cost: 950, watts: 60 },
+  exhaust: { label: 'Exhaust fan', short: 'EF', group: 'electrical', z: 2.2, cost: 950, watts: 40 },
+  'ac-point': { label: 'AC point, 20 A', short: 'AC', group: 'electrical', z: 2.2, cost: 2100, watts: 1800 },
   data: { label: 'Data point', short: 'D', group: 'electrical', z: 0.3, cost: 1300 },
-  tv: { label: 'TV point', short: 'TV', group: 'electrical', z: 0.9, cost: 1100 },
-  bell: { label: 'Bell push', short: 'B', group: 'electrical', z: 1.2, cost: 700 },
+  tv: { label: 'TV point', short: 'TV', group: 'electrical', z: 0.9, cost: 1100, watts: 100 },
+  bell: { label: 'Bell push', short: 'B', group: 'electrical', z: 1.25, cost: 700, watts: 5 },
   db: { label: 'Distribution board', short: 'DB', group: 'electrical', z: 1.6, cost: 14500 },
   water: { label: 'Cold water', short: 'CW', group: 'water', z: 0.6, cost: 1850 },
   'hot-water': { label: 'Hot water', short: 'HW', group: 'water', z: 0.6, cost: 2100 },
   drain: { label: 'Waste outlet', short: 'WO', group: 'water', z: 0.1, cost: 1700 },
   'floor-trap': { label: 'Floor trap', short: 'FT', group: 'water', z: 0, cost: 1200 },
-  'geyser-point': { label: 'Water heater point', short: 'WH', group: 'electrical', z: 2.0, cost: 1900 },
+  'geyser-point': { label: 'Water heater point', short: 'WH', group: 'electrical', z: 2.0, cost: 1900, watts: 2000 },
   gas: { label: 'Gas point', short: 'G', group: 'water', z: 0.6, cost: 2600 },
-  smoke: { label: 'Smoke alarm', short: 'SA', group: 'safety', z: 2.7, cost: 1800 },
-  camera: { label: 'Camera', short: 'CC', group: 'safety', z: 2.4, cost: 5200 },
+  smoke: { label: 'Smoke alarm', short: 'SA', group: 'safety', z: 2.7, cost: 1800, watts: 2 },
+  camera: { label: 'Camera', short: 'CC', group: 'safety', z: 2.4, cost: 5200, watts: 10 },
 };
 
 /** Drawing symbol of a service point. The wall is behind it, in the direction of +y. Sizes are in metres at 1:100. */

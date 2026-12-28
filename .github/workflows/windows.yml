@@ -64,9 +64,7 @@ jobs:
       - name: Clean pictures
         if: ${{ !inputs.quick }}
         shell: pwsh
-        run: |
-          $tool = "$env:LOCALAPPDATA\Programs\House Design Studio\resources\oidn\bin\oidnDenoise.exe"
-          & $tool --version; if ($LASTEXITCODE -ne 0) { & $tool --help | Select-Object -First 5 }
+        run: node tests/e2e/clean.mjs "$env:LOCALAPPDATA\Programs\House Design Studio\resources\oidn\bin\oidnDenoise.exe"
       - name: Remove
         if: ${{ !inputs.quick }}
         shell: pwsh
