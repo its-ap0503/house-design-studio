@@ -506,7 +506,7 @@ static V3 direct_light(const Scene *s, const Surf *q, const Lobes *l, Rng *r, in
     float pb;
     V3 f = eval_lobes(l, w, &pb);
     if (max3(f) > 1e-6f && (dot3(q->ng, w) > 0.f || l->transl > 0.f)) {
-      V3 vis = trace_shadow(s, lift(q->p, q->ng, w), w, INF);
+      V3 vis = trace_shadow(s, lift(q->p, q->ng, w), w, SUN_REACH);
       sum = add3(sum, mul3(mul3(f, vis), s->sun_e));
     }
   }

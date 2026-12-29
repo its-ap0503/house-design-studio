@@ -132,6 +132,11 @@ vec3 worldN = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix);
     clearcoatRadiance += lend(roomReflection(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness));
   #endif
 #endif
+#ifdef HDS_LEAF
+  /* Leaves hide the sky from each other. */
+  irradiance *= 0.6;
+  radiance *= 0.25;
+#endif
 `;
 
 const OCCLUDE = /* glsl */ `
@@ -215,6 +220,7 @@ export class MaterialShop {
       else if (m.roughness <= 0.25) p.color.multiplyScalar(0.12);
     }
     if (thin) p.defines.HDS_THIN = '';
+    if (m.pattern === 'leaf') p.defines.HDS_LEAF = '';
     const angle = ((m.rotation ?? 0) * Math.PI) / 180;
     const k = UNIT_PATTERNS.has(m.pattern) ? 1 : 1 / (m.scale || 1);
     const uniforms = {

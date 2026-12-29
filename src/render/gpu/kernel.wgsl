@@ -34,6 +34,8 @@ struct Uniforms {
 const PI = 3.14159265358979;
 const INV_PI = 0.318309886183791;
 const INF = 1e30;
+/// The hills around are scenery. If they shaded the house, one among hills would have no golden evening.
+const SUN_REACH = 80.0;
 const EMPTY = 0xffffffffu;
 const LEAF = 0x80000000u;
 const NO_SHADOW = 2u;
@@ -642,7 +644,7 @@ fn ask_lights(q: Surf, depth: u32) {
     let w = unit(b.t * s.y + b.b * s.x + U.sun_dir.xyz * cz);
     let f = eval_lobes(w);
     if (max3(f) > 1e-6 && (dot(q.ng, w) > 0.0 || L.transl > 0.0)) {
-      s_ray[0] = Ray(lift(q.p, q.ng, w), INF, w, true);
+      s_ray[0] = Ray(lift(q.p, q.ng, w), SUN_REACH, w, true);
       s_light[0] = f * U.sun_e.xyz;
     }
   }

@@ -147,12 +147,13 @@ export async function bakeGrids(tracer: Tracer, grids: readonly Grid[], rays: nu
   return out;
 }
 
-/** Softened copies of a panorama for rough reflections. Its memory on the card goes with the texture. */
-export function reflections(pmrem: THREE.PMREMGenerator, panorama: THREE.Texture): THREE.Texture {
-  const target = pmrem.fromEquirectangular(panorama);
+/** Softened copies of surroundings for rough reflections. Their memory on the card goes with the texture. */
+export function blurred(target: THREE.WebGLRenderTarget): THREE.Texture {
   target.texture.addEventListener('dispose', () => target.dispose());
   return target.texture;
 }
+
+export const reflections = (pmrem: THREE.PMREMGenerator, panorama: THREE.Texture): THREE.Texture => blurred(pmrem.fromEquirectangular(panorama));
 
 /** Picture of the light all round a point in a room, for reflections. */
 export async function bakeReflection(tracer: Tracer, g: Grid, pmrem: THREE.PMREMGenerator, samples: number): Promise<THREE.Texture | null> {

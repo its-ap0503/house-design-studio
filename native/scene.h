@@ -17,6 +17,9 @@
  */
 #ifndef SCENE_H
 #define SCENE_H
+
+/* The hills around are scenery. If they shaded the house, one among hills would have no golden evening. */
+#define SUN_REACH 80.f
 #include "bvh.h"
 #include "shade.h"
 
@@ -497,7 +500,7 @@ static V3 irradiance(const Scene *s, const Camera *c, V3 p, V3 n, u32 rays, u32 
   /* The sun disc is far too small to find by chance, so ask for it directly. */
   V3 sun = v3(0, 0, 0);
   float ns = dot3(n, s->sun_dir);
-  if (ns > 0.f && max3(s->sun_e) > 0.f) sun = scale3(mul3(trace_shadow(s, p, s->sun_dir, INF), s->sun_e), ns);
+  if (ns > 0.f && max3(s->sun_e) > 0.f) sun = scale3(mul3(trace_shadow(s, p, s->sun_dir, SUN_REACH), s->sun_e), ns);
   return add3(scale3(sum, PI / (float)rays), sun);
 }
 

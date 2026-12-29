@@ -6,6 +6,7 @@ import type { MeshPart } from '@/build/mesh';
 import type { BuiltInstance, BuiltPart, Chunk, PartClass } from '@/build/parts';
 import { buildSite } from '@/build/site';
 import { material } from '@/catalog/materials';
+import { bounds } from '@/geometry/polygon';
 import type { CameraView, Id, MaterialRef, Project, Vec3 } from '@/model/types';
 import { type Glow, glowOf } from '@/render/glow';
 import { imitated } from '@/render/gpu/imitated';
@@ -14,7 +15,7 @@ import type { Sky } from '@/render/sky';
 import { straighten } from '@/render/lens';
 import { type Grade, LOOKS, WARM, autoExposure, autoLook } from '@/render/tonemap';
 import { type Frame, Tracer } from '@/render/tracer';
-import { bakeGrids, bakeReflection, lightGrids, reflections, skyTexture } from './light';
+import { bakeGrids, bakeReflection, blurred, lightGrids, reflections, skyTexture } from './light';
 import { MaterialShop, type RoomLight } from './materials';
 import { finalPass, meterPass, occlusionPass, runPass } from './passes';
 import { skyPicture, textureFor } from './textures';
@@ -305,7 +306,7 @@ export class LiveView {
     }
     for (const inst of c.instances) {
       const opening = inst.cls === 'opening' ? this.openingRooms(inst, roomOf) : null;
-      const room = opening ? '' : inst.cls === 'context' ? '' : roomKeyAt(ctx, inst.levelId, inst.matrix[12]!, inst.matrix[14]!);
+      const room = opening ? '' : inst.cls === 'context' ? '' : roomKeyAt(ctx, inst.levelId, inst.matrix[12]!, inst.matrix[14]!, inst.matrix[13]!);
       const refs = inst.parts.map((p) => inst.materials[p.slot] ?? 'plastic-white');
       const lights = c.lights.filter((l) => l.entityId === inst.entityId);
       const glow = glowOf(project, inst.parts.map((part, i) => ({ part, ref: refs[i]! })), lights.length ? lights.reduce((s, l) => s + l.lumens, 0) : null, lights[0]?.kelvin ?? 3000, project.settings.lamps && (!lights.length || lights.some((l) => l.on)), {});
@@ -462,16 +463,47 @@ export class LiveView {
     this.sky = sky;
     this.skyMap?.dispose();
     this.skyMap = skyTexture(sky);
-    this.skyEnv?.dispose();
-    this.skyEnv = reflections(this.pmrem, this.skyMap);
     this.scene.background = this.skyMap;
     this.sun.color.setRGB(...sky.sunE);
     this.sun.castShadow = this.options.shadows && sky.sunE[0] + sky.sunE[1] > 0;
-    const old = this.materials.roomLight('');
-    this.materials.setLight(new Map([['', { volume: old?.volume ?? null, min: old?.min ?? new THREE.Vector3(), size: old?.size ?? new THREE.Vector3(1, 1, 1), dims: old?.dims ?? new THREE.Vector3(1, 1, 1), env: this.skyEnv, box: null, eye: new THREE.Vector3(), lent: old?.lent }]]));
     this.fitSun();
+    this.mirror();
     // A first guess for the moment until the brightness has been measured. Most views are of a sunny day.
     if (this.wanted === null && sky.sunE[0] + sky.sunE[1] > 0 && !this.inRoom()) this.exposure = -3.8;
+  }
+
+  /**
+   * What glass and metal outdoors reflect: the sky, and under it the land, the road and the neighbours. The house is left out, because its walls look away from it.
+   * With the sky alone every window would be as bright as the horizon.
+   */
+  private mirror(): void {
+    if (!this.skyMap) return;
+    const was = this.skyEnv;
+    const drawn = [...this.groups.values()].flatMap((g) => g.drawn);
+    const around = drawn.filter((d) => d.cls === 'context' || d.cls === 'site');
+    if (this.project && around.length) {
+      const shown = drawn.map((d) => d.mesh.visible);
+      for (const d of drawn) d.mesh.visible = false;
+      for (const d of around) d.mesh.visible = true;
+      const plot = bounds(this.project.site.boundary);
+      const target = new THREE.WebGLCubeRenderTarget(this.software ? 64 : 128, { type: THREE.HalfFloatType });
+      const eye = new THREE.CubeCamera(0.3, 600, target);
+      eye.position.set((plot.minX + plot.maxX) / 2, 2.2, -(plot.minY + plot.maxY) / 2);
+      // Shadows that are due have to wait: drawn now they would leave out the house.
+      const { shadowMap } = this.renderer;
+      const due = shadowMap.needsUpdate;
+      shadowMap.needsUpdate = false;
+      this.renderer.autoClear = true;
+      eye.update(this.renderer, this.scene);
+      this.renderer.autoClear = false;
+      shadowMap.needsUpdate = due;
+      drawn.forEach((d, i) => { d.mesh.visible = shown[i]!; });
+      this.skyEnv = blurred(this.pmrem.fromCubemap(target.texture));
+      target.dispose();
+    } else this.skyEnv = reflections(this.pmrem, this.skyMap);
+    const old = this.materials.roomLight('');
+    this.materials.setLight(new Map([['', { volume: old?.volume ?? null, min: old?.min ?? new THREE.Vector3(), size: old?.size ?? new THREE.Vector3(1, 1, 1), dims: old?.dims ?? new THREE.Vector3(1, 1, 1), env: this.skyEnv, box: null, eye: new THREE.Vector3(), lent: old?.lent }]]));
+    was?.dispose();
   }
 
   // ---------- drawing ----------
@@ -906,6 +938,7 @@ export class LiveView {
         if (!m || !live()) return;
         apply(m);
       }
+      this.mirror();
       if (!cutaway) {
         for (const g of grids) {
           if (!g.box) continue;

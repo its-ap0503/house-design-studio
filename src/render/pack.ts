@@ -83,11 +83,12 @@ export function zonesOf(ctx: HouseContext): Map<string, number> {
   return zones;
 }
 
-/** Room a point on a level is in, or an empty string outdoors. */
-export function roomKeyAt(ctx: HouseContext, levelId: Id | null, x: number, z: number): string {
-  const g = ctx.geoms.find((q) => q.level.id === levelId);
+/** Room a point on a level is in, or an empty string outdoors. A tank on the roof is above every room, though it belongs to the top floor: `y` tells. */
+export function roomKeyAt(ctx: HouseContext, levelId: Id | null, x: number, z: number, y = -Infinity): string {
+  let i = ctx.geoms.findIndex((q) => q.level.id === levelId);
+  while (i >= 0 && i < ctx.geoms.length && y > ctx.geoms[i]!.level.elevation + ctx.geoms[i]!.level.height - 0.02) i++;
   const p = { x, y: -z };
-  for (const r of g?.rooms ?? []) if (pointInRegion(p, r.region)) return r.room?.open === 'sky' ? '' : r.id;
+  for (const r of ctx.geoms[i]?.rooms ?? []) if (pointInRegion(p, r.region)) return r.room?.open === 'sky' ? '' : r.id;
   return '';
 }
 
@@ -96,7 +97,7 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
   const zones = zonesOf(ctx);
   const zoneOf = (space?: string): number => (space && !opts.cutaway ? (zones.get(space) ?? 0) : 0);
   const levelIndex = new Map(ctx.levels.map((l, i) => [l.id, i]));
-  const zoneAt = (levelId: Id | null, x: number, z: number): number => zoneOf(roomKeyAt(ctx, levelId, x, z));
+  const zoneAt = (levelId: Id | null, x: number, z: number, y?: number): number => zoneOf(roomKeyAt(ctx, levelId, x, z, y));
   const cut = opts.topLevel ? (levelIndex.get(opts.topLevel) ?? Infinity) : Infinity;
   const visible = (cls: PartClass, levelId: Id | null, entityId: Id | null): boolean =>
     !opts.hide?.has(cls) && (levelIndex.get(levelId ?? '') ?? 0) <= cut && !(entityId && opts.hideEntities?.has(entityId));
@@ -204,7 +205,7 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
       const g = glow(inst.parts.map((part, i) => ({ part, ref: refs[i]! })), lights.length ? lights.reduce((s, l) => s + l.lumens, 0) : null, lights[0]?.kelvin ?? 3000, project.settings.lamps && (!lights.length || lights.some((l) => l.on)), size * size);
       const base = slots.length / 2;
       let lit = 0;
-      const zone = inst.cls === 'opening' ? openingZone(ctx, inst, zoneOf) : zoneAt(inst.levelId, m[12]!, m[14]!);
+      const zone = inst.cls === 'opening' ? openingZone(ctx, inst, zoneOf) : zoneAt(inst.levelId, m[12]!, m[14]!, m[13]!);
       refs.forEach((ref) => {
         const e = g(ref);
         if (e) lit = HAS_LAMPS;
