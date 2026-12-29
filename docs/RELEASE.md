@@ -1,5 +1,11 @@
-**Installing:** download `House-Design-Studio-Setup-1.1.1.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
+**Installing:** download `House-Design-Studio-Setup-1.2.0.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
+
+**New in 1.2.0**
+
+- Structure: fewer different sizes of beams and columns, so the house is easier to build. *Sizes* in the Structure screen switches back to the least concrete
+- Films in which the day passes are made faster
+- Fewer pauses after a design has been opened
 
 **New in 1.1.1**
 
