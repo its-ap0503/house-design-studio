@@ -117,8 +117,11 @@ function hull(p: Project): Vec3[] {
 
 export type HouseSide = 'front' | 'back' | 'left' | 'right' | 'corner' | 'corner2' | 'above';
 
-/** View of the whole house from the street or from another side. The house fills most of the picture. */
-export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6): Pick<CameraView, 'position' | 'target' | 'fov'> {
+/**
+ * View of the whole house from the street or from another side. The house fills most of the picture. A picture that is taller than wide would be mostly road and
+ * sky from the street, so `high` looks from above the street, where the garden fills it.
+ */
+export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6, high = false): Pick<CameraView, 'position' | 'target' | 'fov'> {
   const pts = hull(p);
   if (side === 'above') for (const q of p.site.boundary) pts.push([q.x, 0, -q.y], [q.x, 1.5, -q.y]);
   if (side === 'back') for (const e of Object.values(p.entities)) if (e.kind === 'slab' && (e.use === 'pool' || e.use === 'deck')) for (const q of e.polygon) pts.push([q.x, 0, -q.y]);
@@ -130,7 +133,7 @@ export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6
   const d = fromAngle(rad(road + turn));
   const w = Math.abs(d.y) * (x1 - x0) + Math.abs(d.x) * (z1 - z0);
   const deep = Math.abs(d.x) * (x1 - x0) + Math.abs(d.y) * (z1 - z0);
-  const street = side === 'front' || side === 'corner' || side === 'corner2';
+  const street = !high && (side === 'front' || side === 'corner' || side === 'corner2');
   // From the street people stand on the far footpath at most, because behind it are other houses.
   const out = fromAngle(rad(road));
   const kerb = Math.max(...p.site.boundary.map((q) => dot(sub(q, c), out)), 6) + p.site.roadWidth + 3;

@@ -16,6 +16,12 @@ import { SKIES } from './panels/HousePanel';
 import { navigator3d, panes } from './panes';
 import { SelectRow } from './fields';
 
+/** The view of the whole house that suits the shape of the 3D pane. */
+const wholeHouse = (): ReturnType<typeof houseCamera> => {
+  const { aspect } = liveView().camera;
+  return houseCamera(getState().project, 'corner', aspect, aspect < 1);
+};
+
 /** Starts walking where the view is most telling: in the chosen room, or the main one of this floor. */
 export function startWalk(): void {
   const { project, levelId, selection } = getState();
@@ -49,7 +55,7 @@ export function setMode(mode: LiveOptions['mode']): void {
   requestAnimationFrame(() => {
     const live = liveView();
     if (mode === 'floor') nav.frame(live.box(), { pitch: 1.05 });
-    else if (was !== mode) nav.fly(houseCamera(getState().project, 'corner', live.camera.aspect));
+    else if (was !== mode) nav.fly(wholeHouse());
   });
 }
 
@@ -134,7 +140,7 @@ export function ViewPane() {
       }
       if (getState().prefs.view.mode === 'walk') setView({ mode: 'house' });
       nav.stopWalking();
-      nav.set(houseCamera(s.project, 'corner', live.camera.aspect));
+      nav.set(wholeHouse());
       live.cut();
     };
     place();

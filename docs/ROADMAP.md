@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 28 December 2026.
+Last updated: 29 December 2026.
 
 ## What the owner asked for
 
@@ -43,13 +43,14 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use. The app's own report finds
   nothing wrong with them but a little sun in some: rooms as large as the code asks, light kitchens, quiet theatres, safe windows, walls and roofs that keep the heat out.
 
-## In progress
+- Pictures of everything in the library: 26 interiors, 36 doors and windows, 347 pieces of furniture and all 1,060 homes (`npm run pictures` renders what is missing, about 4 s a home on
+  four cores). After a change to a home delete its PNG in `out/pictures/designs` and its file in `public/pictures/designs`.
+- The 3D view turns into a photo at rest: own noise filter first, Intel's denoiser after 64 light paths a pixel.
 
-1. **Pictures** (`npm run tools`, `npm run pictures`): all 26 interiors, 36 doors and windows and 347 pieces are in `public/pictures`. The 1,060 designs are being rendered in the
-   cloud (`scripts/pictures-all.mjs`, about 9 s each); PNG files in `out/pictures`, packed with `scripts/webp.mjs`. Look at a contact sheet before committing them.
-2. **Windows**: version 1.0.0 is on the Releases page since 28 December (without most pictures of the homes, without wiring and water). On the Windows machine it installed, opened
-   files, saved, made blueprints, a photo and a film, cleaned a picture and was removed again. Not tried yet: the portable version, a real graphics card.
-   Next release: raise the version in `package.json`, then run *Windows* on GitHub with `release`.
+## Releases
+
+Version 1.0.0 (28 December) and 1.1.0 (29 December) are on the Releases page. A run of *Windows* on GitHub with `release` tests, packs, installs, uses, starts the portable version, removes
+the app again and puts the files on the page. Raise the version in `package.json` first, and say what is new in `docs/RELEASE.md`. Not tried on a real graphics card yet.
 
 ## Now: pictures and graphics card
 
@@ -57,9 +58,9 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 - Traced films in which time passes load the whole house again for every frame. Exchanging only sky and lamps would save a second or more each.
 - Try the graphics card version on the RTX 4050 (`npm run test:pictures`), and see how large a strip it takes.
 
-## Then: finish
+## Then
 
-Release with all pictures, tried once more on Windows, then on the owner's PC.
+Try the released app on the owner's PC.
 
 ## Small things noted
 
