@@ -1,5 +1,5 @@
 import { type FrameOptions, packCamera } from '../pack';
-import type { Band, BuiltScene, Frame, View } from '../tracer';
+import type { Band, BuiltScene, BuiltSky, Frame, View } from '../tracer';
 import { imitated } from './imitated';
 import kernel from './kernel.wgsl?raw';
 
@@ -108,6 +108,19 @@ export class GpuTracer {
       u.set([...s.at, s.zones, s.portals, s.lights, s.root, ...s.sky]);
       f.set([s.lightPower, s.envSum, s.sunCos, 0, ...s.sunDir, 0, ...s.sunE, 0], 16);
       this.scene = { buffers, info };
+    });
+  }
+
+  /** Another sky and sun over the house that is loaded. */
+  relight(s: BuiltSky): Promise<void> {
+    return this.serial(async () => {
+      if (!this.scene) throw new Error('No scene has been loaded');
+      this.device.queue.writeBuffer(this.scene.buffers[4]!, 0, s.env);
+      const f = new Float32Array(this.scene.info);
+      f[17] = s.envSum;
+      f[18] = s.sunCos;
+      f.set(s.sunDir, 20);
+      f.set(s.sunE, 24);
     });
   }
 

@@ -51,6 +51,9 @@ export class FilmView extends LiveView {
   protected override measure(): void { /* the brightness is set for each frame */ }
   protected override updateSky(): void { /* see light and pass */ }
 
+  /** The house that the light engine holds. From one hour to the next only its sky is exchanged. */
+  private traced: Project | null = null;
+
   /** Works out the light of a house for some views. `careful` for scenes in which it stays, rough for one moment of many. Null when it was stopped. */
   async light(p: Project, drift: number, shots: readonly Shot[], careful: boolean, signal: AbortSignal): Promise<Lit | null> {
     this.setProject(p);
@@ -65,10 +68,16 @@ export class FilmView extends LiveView {
     const stop = (): void => tracer.cancel();
     signal.addEventListener('abort', stop);
     try {
-      const packed = packScene(p, ctx, this.chunks, sky, { hide: new Set<PartClass>(['structure']) });
-      const sets = await Promise.all(packed.textures.map((t) => textureFor(t.material, this.materials.size)));
-      if (signal.aborted) return null;
-      await tracer.load(packed, sets);
+      const was = this.traced;
+      this.traced = null;
+      if (was && was.settings.lamps === p.settings.lamps && (['entities', 'materials', 'facade', 'levels', 'site'] as const).every((k) => was[k] === p[k])) await tracer.relight(sky);
+      else {
+        const packed = packScene(p, ctx, this.chunks, sky, { hide: new Set<PartClass>(['structure']) });
+        const sets = await Promise.all(packed.textures.map((t) => textureFor(t.material, this.materials.size)));
+        if (signal.aborted) return null;
+        await tracer.load(packed, sets);
+      }
+      this.traced = p;
       const seen = new Set(shots.map(({ position: [x, y, z] }) => {
         const level = [...ctx.levels].reverse().find((l) => l.elevation <= y + 0.1) ?? ctx.levels[0];
         return level ? roomKeyAt(ctx, level.id, x, z) : '';

@@ -100,7 +100,9 @@ function roomFor(n: number): Light {
 
 /** One row of pictures of one house. Holds the light engine until `close`. */
 export class Studio {
+  /** What is loaded: the house as it is drawn, and the sky over it. */
   private loaded = '';
+  private above = '';
   private from: { project: Project; ctx: HouseContext; chunks: readonly Chunk[] } | null = null;
   private onCard = false;
 
@@ -114,21 +116,30 @@ export class Studio {
     const { settings: set } = project;
     const size = s.width * s.height > 3e6 ? 1024 : 512;
     const lid = s.kind === 'floor';
-    const key = JSON.stringify([set.sun, set.sky, set.lamps, set.north, set.place, lid ? s.levelId : '', size, Boolean(gpu), drift]);
+    const key = JSON.stringify([set.lamps, lid ? s.levelId : '', size, Boolean(gpu)]);
+    const above = JSON.stringify([set.sun, set.sky, set.north, set.place, drift]);
     const { from } = this;
     const same = from && from.project.entities === project.entities && from.project.materials === project.materials && from.project.facade === project.facade && from.project.levels === project.levels && from.project.site === project.site;
-    if (same && this.loaded === key) return;
+    if (same && this.loaded === key && this.above === above) return;
+    const ready = same && this.loaded === key;
     this.loaded = '';
+    const sky = await skyPicture({ kind: set.sky, lat: set.place.lat, north: set.north, sun: set.sun, width: 1024, ...(drift ? { drift } : {}) });
+    if (ready) {
+      // Only time has passed, as from frame to frame of a film.
+      await this.tracer.relight(sky);
+      if (gpu) await gpu.relight(await this.tracer.builtSky());
+      [this.loaded, this.above] = [key, above];
+      return;
+    }
     const live = this.ready();
     const { ctx, chunks } = live?.project === project ? live : builder.build(project);
     this.from = { project, ctx, chunks };
-    const sky = await skyPicture({ kind: set.sky, lat: set.place.lat, north: set.north, sun: set.sun, width: 1024, ...(drift ? { drift } : {}) });
     const packed = packScene(project, ctx, chunks, sky, { hide: lid ? LID_AND_FRAME : new Set<PartClass>(['structure']), topLevel: lid ? s.levelId : undefined, cutaway: lid });
     const sets = await Promise.all(packed.textures.map((t) => textureFor(t.material, size)));
     if (signal.aborted) return;
     await this.tracer.load(packed, sets);
     if (gpu) await gpu.load(await this.tracer.built());
-    this.loaded = key;
+    [this.loaded, this.above] = [key, above];
   }
 
   /** Makes one picture. Null when it was stopped. */

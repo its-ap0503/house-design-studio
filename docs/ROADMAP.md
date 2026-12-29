@@ -56,7 +56,6 @@ the app again and puts the files on the page. Raise the version in `package.json
 ## Now: pictures and graphics card
 
 - Films have only been made without a graphics card so far. Try 1080 and 4K, quick and photo, on the RTX 4050, and note how long they take.
-- Traced films in which time passes load the whole house again for every frame. Exchanging only sky and lamps would save a second or more each.
 - Try the graphics card version on the RTX 4050 (`npm run test:pictures`), and see how large a strip it takes.
 
 ## Then

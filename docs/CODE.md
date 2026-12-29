@@ -49,6 +49,7 @@ After a jump the old picture is held until the new one has been metered, and the
 A room without light of its own borrows a little of the sky without its blue (`lend` in `materials.ts`).
 A part takes the light of the room in `space` (`'outside'` for the open air). A builder that knows the room must say it; otherwise `nearRoom` guesses from the middle of the part, which for a garden wall
 is indoors. `tests/unit/facing.test.ts` checks this. `roomKeyAt` with a height knows that a tank on the roof is above every room.
+When only the hour changes, `Tracer.relight` and `GpuTracer.relight` exchange sun and sky and keep the house, which saves films about a second a frame.
 Outdoors, glass and metal mirror land, road and neighbours (`mirror` in `live.ts`). Scenery farther away than `SUN_REACH` (80 m) does not hide the sun, in all three renderers.
 
 ## Pictures

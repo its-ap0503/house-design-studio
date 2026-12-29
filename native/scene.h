@@ -98,11 +98,13 @@ static void build_alias(const float *w, u32 n, float total, u32 *work, float *pr
   while (large < n) prob[work[large++]] = 1.f;
 }
 
-static u32 build_sky(Scene *s, Arena *a) {
+/* Sun, and the tables to pick directions in the sky from. Can be called again when only the sky in the block has changed. */
+static void read_sky(Scene *s, const u8 *block) {
+  const float *hf = (const float *)block;
+  s->sun_dir = v3(hf[24], hf[25], hf[26]);
+  s->sun_e = v3(hf[27], hf[28], hf[29]);
+  s->sun_cos = hf[30];
   u32 w = s->env_w, h = s->env_h;
-  s->env_cdf = (float *)take(a, (u64)(w + 1) * h * 4);
-  s->env_marg = (float *)take(a, (u64)(h + 1) * 4);
-  if (a->full) return 0;
   float total = 0.f;
   for (u32 y = 0; y < h; y++) {
     float sn, cn;
@@ -123,13 +125,11 @@ static u32 build_sky(Scene *s, Arena *a) {
   for (u32 y = 0; y < h; y++) s->env_marg[y] /= total;
   s->env_marg[h] = 1.f;
   s->env_sum = total;
-  return 1;
 }
 
 /* Returns 1 on success, 0 when the memory given was too small. */
 static int build_scene(Scene *s, u8 *block, u8 *texels, Arena *mem, Arena *tmp) {
   const u32 *hd = (const u32 *)block;
-  const float *hf = (const float *)block;
   u32 geoms = hd[1];
   const u32 *gt = (const u32 *)(block + hd[2]);
   const float *pos = (const float *)(block + hd[4]);
@@ -145,9 +145,6 @@ static int build_scene(Scene *s, u8 *block, u8 *texels, Arena *mem, Arena *tmp) 
   s->env_w = hd[19];
   s->env_h = hd[20];
   s->env = (float *)(block + hd[21]);
-  s->sun_dir = v3(hf[24], hf[25], hf[26]);
-  s->sun_e = v3(hf[27], hf[28], hf[29]);
-  s->sun_cos = hf[30];
   u32 tri_total = hd[6], inst_total = hd[8];
 
   s->instances = (Instance *)take(mem, (u64)(inst_total + 1) * sizeof(Instance));
@@ -263,7 +260,10 @@ static int build_scene(Scene *s, u8 *block, u8 *texels, Arena *mem, Arena *tmp) 
     s->node_count = b.node_count;
   }
 
-  if (!build_sky(s, mem)) return 0;
+  s->env_cdf = (float *)take(mem, (u64)(s->env_w + 1) * s->env_h * 4);
+  s->env_marg = (float *)take(mem, (u64)(s->env_h + 1) * 4);
+  if (mem->full) return 0;
+  read_sky(s, block);
 
   /* Lamps: every triangle with a glowing material, sorted by room. */
   s->zones = (Zone *)take(mem, (u64)(s->zone_count + 1) * sizeof(Zone));

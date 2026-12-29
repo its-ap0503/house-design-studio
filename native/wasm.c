@@ -14,6 +14,9 @@ EXPORT("build") u32 w_build(Scene *s, u8 *block, u8 *texels, u8 *mem, u32 mem_si
   return (u32)m.at;
 }
 
+/* Takes over another sky and sun that have been written into the block. */
+EXPORT("relight") void w_relight(Scene *s, const u8 *block) { read_sky(s, block); }
+
 EXPORT("tile") void w_tile(const Scene *s, const Camera *c, u32 x0, u32 y0, u32 x1, u32 y1, u32 first, u32 count, u32 seed, float *sum, float *extra) {
   render_tile(s, c, x0, y0, x1, y1, first, count, seed, sum, extra);
 }

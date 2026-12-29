@@ -4,6 +4,7 @@ interface Exports {
   __stack_pointer: WebAssembly.Global;
   init(): void;
   build(scene: number, block: number, tex: number, mem: number, memSize: number, tmp: number, tmpSize: number): number;
+  relight(scene: number, block: number): void;
   tile(scene: number, cam: number, x0: number, y0: number, x1: number, y1: number, first: number, count: number, seed: number, sum: number, extra: number): void;
   probes(scene: number, cam: number, pts: number, first: number, count: number, rays: number, seed: number, out: number): void;
   light_at(scene: number, cam: number, pts: number, first: number, count: number, rays: number, seed: number, out: number): void;
@@ -15,6 +16,7 @@ interface Exports {
 export type KernelCall =
   | { op: 'boot'; module: WebAssembly.Module; memory: WebAssembly.Memory; stack: number; control: SharedArrayBuffer; first: boolean }
   | { op: 'build'; scene: number; block: number; tex: number; mem: number; memSize: number; tmp: number; tmpSize: number }
+  | { op: 'relight'; scene: number; block: number }
   | { op: 'tiles'; scene: number; cam: number; x0: number; y0: number; x1: number; y1: number; size: number; first: number; count: number; seed: number; sum: number; extra: number }
   | { op: 'probes' | 'lightAt'; scene: number; cam: number; pts: number; total: number; rays: number; seed: number; out: number; batch: number }
   | { op: 'prepare'; sum: number; extra: number; light: number; w: number; h: number; samples: number }
@@ -52,6 +54,9 @@ function run(m: KernelCall): number {
     }
     case 'build':
       return k.build(m.scene, m.block, m.tex, m.mem, m.memSize, m.tmp, m.tmpSize) >>> 0;
+    case 'relight':
+      k.relight(m.scene, m.block);
+      return 0;
     case 'tiles': {
       const nx = Math.ceil((m.x1 - m.x0) / m.size);
       const ny = Math.ceil((m.y1 - m.y0) / m.size);

@@ -92,6 +92,16 @@ export function roomKeyAt(ctx: HouseContext, levelId: Id | null, x: number, z: n
   return '';
 }
 
+/** Writes sun and sky into a packed house that starts at `at` bytes. The sky has to be as large as the one it was packed with. */
+export function putSky(memory: ArrayBufferLike, at: number, sky: Sky): void {
+  const f = new Float32Array(memory);
+  const u = new Uint32Array(memory);
+  const head = at / 4;
+  if (u[head + 19] !== sky.width || u[head + 20] !== sky.height) throw new Error('The new sky has another size');
+  f.set([...sky.sunDir, ...sky.sunE, Math.cos((sky.sunSize * Math.PI) / 180)], head + 24);
+  f.set(sky.data, head + u[head + 21]! / 4);
+}
+
 /** Flattens a built house, its materials, windows, lamps and sky into one block of memory for the path tracer. */
 export function packScene(project: Project, ctx: HouseContext, chunks: readonly Chunk[], sky: Sky, opts: PackOptions = {}): PackedScene {
   const zones = zonesOf(ctx);
@@ -258,7 +268,6 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
     0x31534448, geomList.length, off.geoms, vertTotal, off.pos, off.vert, triTotal, off.tris, instances.length, off.inst, slots.length / 2, off.slots,
     matRows.length, off.mats, textures.length * 2, off.tex, portals.length, off.portals, zones.size + 1, sky.width, sky.height, off.env,
   ]);
-  f.set([...sky.sunDir, ...sky.sunE, Math.cos((sky.sunSize * Math.PI) / 180)], 24);
   u.set(table, off.geoms / 4);
   geomList.forEach((g, gi) => {
     let v = table[gi * 4]!;
@@ -305,7 +314,7 @@ export function packScene(project: Project, ctx: HouseContext, chunks: readonly 
     f.set(p.values, off.portals / 4 + i * PORTAL_WORDS);
     u[off.portals / 4 + i * PORTAL_WORDS + 15] = p.zone;
   });
-  f.set(sky.data, off.env / 4);
+  putSky(block, 0, sky);
   return { block, textures, textureTable: off.tex, triangles: triTotal, instances: instances.length };
 }
 

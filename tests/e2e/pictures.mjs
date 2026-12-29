@@ -36,7 +36,9 @@ try {
         const project = makeDesign(designs.default.find((d) => d.id === 'm020'));
         return { project, studio: new Studio(await Tracer.create(navigator.hardwareConcurrency), () => undefined, () => null) };
       })();
-      const { project, studio } = await window.set;
+      const { project: drawn, studio } = await window.set;
+      const project = j.hour ? { ...drawn, settings: { ...drawn.settings, sun: { ...drawn.settings.sun, hour: j.hour } } } : drawn;
+      if (j.fresh) studio.loaded = '';
       Object.assign(PIECES, { trace: j.trace ?? 8.6e6, clean: j.clean ?? 4.2e6 });
       const room = cameras.showRooms(project)[0];
       const raw = await studio.paint(project, j.inside ? cameras.roomCamera(project, room.levelId, room.id) : cameras.houseCamera(project, 'corner', 1.6), { kind: 'photo', width: j.w, height: j.h, samples: j.n, engine: j.engine, clay: false, straight: true }, { signal: new AbortController().signal, progress: () => undefined, preview: () => undefined });
@@ -56,6 +58,13 @@ try {
       check('a room on the processor', whole.mean.every((x) => x > 1e-4 && x < 1e4), `${whole.seconds.toFixed(1)} s, mean light ${whole.mean.map((x) => x.toFixed(3))}`);
       const strips = await paint({ ...small, inside: true, engine: 'cpu', as: 'strips', against: 'whole', trace: 240 * 260, clean: 240 * 64 });
       check('the same in strips', strips.worst < 0.003, `largest difference ${(strips.worst * 100).toFixed(2)} %`);
+    }
+    for (const engine of only === 'strips' ? [] : ['cpu', 'gpu']) {
+      const size = { w: 96, h: 60, n: 4, engine };
+      const later = await paint({ ...size, hour: 9, as: 'morning' }).then(() => paint({ ...size, hour: 16, as: 'later', against: 'morning' })).catch((e) => String(e).split('\n')[0]);
+      if (typeof later === 'string') break;
+      const again = await paint({ ...size, hour: 16, fresh: true, as: 'again', against: 'later' });
+      check(`another hour without loading the house again, ${engine}`, again.worst < 1e-4 && later.worst > 0.1, `${later.seconds.toFixed(1)} s against ${again.seconds.toFixed(1)} s, largest difference ${(again.worst * 100).toFixed(2)} %`);
     }
     for (const inside of only === 'strips' ? [] : soft ? [true] : [true, false]) {
       const size = soft ? { w: 96, h: 60, n: 8, inside } : { w: 320, h: 200, n: 64, inside };
