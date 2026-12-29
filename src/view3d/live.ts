@@ -72,6 +72,8 @@ interface Group {
 
 const CLEAR = new Set<PartClass>(['water', 'light']);
 const PHOTO_LIMIT = 320;
+/** From here on the picture is worth the better cleaner. */
+const WELL_AT = 64;
 
 /** The live 3D picture of the house. One instance serves the whole app, so that nothing is rebuilt when views change. */
 export class LiveView {
@@ -929,7 +931,11 @@ export class LiveView {
     const height = Math.max(16, Math.round(this.hdr.height * k));
     const { view, shift } = this.upright ? straighten(this.view()) : { view: this.view(), shift: 0 };
     const f = await tracer.frame(view, { width, height, maxDepth: 6, clamp: 10, shift }, 1);
+    // Light finds its way into a room more slowly, and the picture of the graphics card is good enough until then.
+    const first = this.inRoom() ? 14 : 6;
     let shown = 0;
+    /** Samples when the better cleaner did its work, or -1 where it cannot. */
+    let well = 0;
     try {
       while (live() && f.samples < PHOTO_LIMIT) {
         const t = performance.now();
@@ -937,12 +943,15 @@ export class LiveView {
         if (!(await tracer.sample(f, n)) || !live()) return;
         this.speed = this.speed * 0.7 + 0.3 * ((width * height * n) / Math.max(0.005, (performance.now() - t) / 1000));
         this.report('photo', f.samples);
-        if (f.samples >= Math.max(6, shown * 1.6) || f.samples >= PHOTO_LIMIT) {
-          const rgb = await tracer.smooth(f, f.samples < 32 ? 4 : 2.5);
-          if (!rgb || !live()) return;
-          this.showPhoto(rgb, f);
-          shown = f.samples;
-        }
+        // Whoever looks for a while gets the better cleaner. It goes through files, so not for every glance.
+        const due = f.samples >= PHOTO_LIMIT || (!well && f.samples >= WELL_AT);
+        if (!due && (well > 0 || f.samples < Math.max(first, shown * 1.6))) continue;
+        const best = due && well >= 0 ? await (await import('@/render/cleaner')).cleanWell(width, height, f.sum, f.extra, f.samples) : null;
+        if (due) well = best ? f.samples : -1;
+        const rgb = best ?? (live() ? await tracer.smooth(f, f.samples < 32 ? 4 : 2.5) : null);
+        if (!rgb || !live()) return;
+        this.showPhoto(rgb, f);
+        shown = f.samples;
       }
       if (live()) this.report('done', f.samples);
     } finally {

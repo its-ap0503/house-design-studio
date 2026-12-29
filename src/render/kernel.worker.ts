@@ -7,7 +7,7 @@ interface Exports {
   tile(scene: number, cam: number, x0: number, y0: number, x1: number, y1: number, first: number, count: number, seed: number, sum: number, extra: number): void;
   probes(scene: number, cam: number, pts: number, first: number, count: number, rays: number, seed: number, out: number): void;
   light_at(scene: number, cam: number, pts: number, first: number, count: number, rays: number, seed: number, out: number): void;
-  filter_prepare(sum: number, extra: number, light: number, w: number, y0: number, y1: number, samples: number): void;
+  filter_prepare(sum: number, extra: number, light: number, w: number, h: number, y0: number, y1: number, samples: number): void;
   filter_pass(src: number, dst: number, extra: number, w: number, h: number, y0: number, y1: number, step: number, samples: number, strength: number): void;
   filter_finish(light: number, extra: number, rgb: number, w: number, y0: number, y1: number, samples: number): void;
 }
@@ -71,7 +71,7 @@ function run(m: KernelCall): number {
       });
       return 0;
     case 'prepare':
-      share(Math.ceil(m.h / ROWS), (i) => k.filter_prepare(m.sum, m.extra, m.light, m.w, i * ROWS, Math.min(m.h, (i + 1) * ROWS), m.samples));
+      share(Math.ceil(m.h / ROWS), (i) => k.filter_prepare(m.sum, m.extra, m.light, m.w, m.h, i * ROWS, Math.min(m.h, (i + 1) * ROWS), m.samples));
       return 0;
     case 'filter':
       share(Math.ceil(m.h / ROWS), (i) => k.filter_pass(m.src, m.dst, m.extra, m.w, m.h, i * ROWS, Math.min(m.h, (i + 1) * ROWS), m.step, m.samples, m.strength));

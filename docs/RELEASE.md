@@ -5,6 +5,8 @@ choose *More info*, then *Run anyway*. No administrator is needed. The *portable
 
 - A picture of every one of the 1,060 homes
 - Switches, sockets, circuits, taps, pipes and drains set out in one press, in 3D and on their own sheets
+- The 3D view turns into a clean photo a few seconds after you stop moving, also without a graphics card
+- Every gutter and flat roof has its rain pipe
 - The homes themselves are better: larger kitchens, more daylight, walls and roofs that keep the heat out, windows a child cannot fall out of
 
 **What it does**

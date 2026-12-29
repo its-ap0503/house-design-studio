@@ -41,6 +41,6 @@ EXPORT("cast") float w_cast(const Scene *s, float ox, float oy, float oz, float 
   return trace(s, v3(ox, oy, oz), v3(dx, dy, dz), 0.f, INF, &h) ? h.t : -1.f;
 }
 
-EXPORT("filter_prepare") void w_prepare(const float *sum, const float *extra, float *light, u32 width, u32 y0, u32 y1, float samples) { filter_prepare(sum, extra, light, width, y0, y1, samples); }
+EXPORT("filter_prepare") void w_prepare(const float *sum, const float *extra, float *light, u32 width, u32 height, u32 y0, u32 y1, float samples) { filter_prepare(sum, extra, light, width, height, y0, y1, samples); }
 EXPORT("filter_pass") void w_pass(const float *src, float *dst, const float *extra, u32 width, u32 height, u32 y0, u32 y1, int step, float samples, float strength) { filter_pass(src, dst, extra, width, height, y0, y1, step, samples, strength); }
 EXPORT("filter_finish") void w_finish(const float *light, const float *extra, float *rgb, u32 width, u32 y0, u32 y1, float samples) { filter_finish(light, extra, rgb, width, y0, y1, samples); }

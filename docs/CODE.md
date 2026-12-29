@@ -52,6 +52,8 @@ A room without light of its own borrows a little of the sky without its blue (`l
 
 - `src/render/studio.ts`: `Studio.paint(project, shot, setup, hooks)` makes one finished picture (photo, all round, or a floor from above). It asks for the graphics card first
   and falls back to the processor. Large pictures are traced in strips and cleaned in pieces that share `MARGIN` rows, as far as the filter reaches, so there is no seam.
+- Noise: `native/filter.h` is the app's own filter (first seconds of the 3D view, and wherever Intel's denoiser is missing); `src/render/cleaner.ts` calls Intel's, which works through files, so the
+  3D view uses it only after 64 and 320 light paths a pixel. `tests/unit/noise.test.ts` guards against dark blotches in rooms. After a change in `native`: `node scripts/build-kernel.mjs`.
 - `src/render/gpu/kernel.wgsl` is the C kernel (`native/trace.h`, `shade.h`) once more in WGSL, and `gputracer.ts` drives it. Change one, change the other.
   `npm run test:pictures` compares the two and the strips in a real browser (`--soft` without a card, `--only=strips` or `--only=card` for one half).
 - `lens.ts`: `straighten()` levels a tilted camera and slides the picture, so that walls stay upright. The live view does the same (`setPicture`).
