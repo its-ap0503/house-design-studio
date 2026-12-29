@@ -72,6 +72,7 @@ Try the released app on the owner's PC.
 - The bar with views in the design sheet wraps to two rows for big houses.
 - Terraces on top of a house could get a stair head room.
 - Structure, later: load-bearing brick houses, stairs as members of the frame, retaining walls, piles.
-- The Bureau of Indian Standards replaced the National Building Code 2016 by SP 7:2026 on 30 April 2026. Our room sizes and slopes are the 2016 figures; compare them with the new edition.
+- The National Building Code 2016 was replaced on 30 April 2026 by SP 7:2026, now called National Building Construction Standards and meant as advice, not law. Our room sizes and slopes
+  are the 2016 figures. The new part on room sizes was not to be found in the open on 29 December 2026; compare when it is. Local bye-laws decide in any case.
 - Wiring and water: terraces that are only a surface get no points.
 - Insights: about one home in twelve has a narrow spot, mostly between a bed and a desk. Small homes come out dear for each square metre, as two baths and a wide entrance weigh more in them.

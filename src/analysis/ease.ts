@@ -199,7 +199,7 @@ export function easeFindings(ctx: HouseContext, m: Measures, e: EaseResult, name
   }
   for (const r of small) {
     const [a, w] = LEAST[r.type]!;
-    out.push({ topic: 'ease', tone: 'warn', ids: [r.id], levelId: r.levelId, title: `${name(r.id)} is smaller than the building code allows`, text: `It has ${formatArea(r.area, units)} and is ${L(r.width)} wide. ${a ? `At least ${formatArea(a, units)} and ` : 'At least '}${L(w)} of width are asked for.`, rule: 'National Building Code of India, 2016 figures' });
+    out.push({ topic: 'ease', tone: 'warn', ids: [r.id], levelId: r.levelId, title: `${name(r.id)} is smaller than the building rules ask for`, text: `It has ${formatArea(r.area, units)} and is ${L(r.width)} wide. ${a ? `At least ${formatArea(a, units)} and ` : 'At least '}${L(w)} of width are asked for. The rules of your town have the last word.`, rule: 'National Building Code of India, 2016 figures' });
   }
   if (snug.length) out.push({ topic: 'ease', tone: 'info', ids: snug.map((r) => r.id), title: `${listed(snug.map((r) => name(r.id)))} ${snug.length > 1 ? 'are' : 'is'} rather small`, text: snug.slice(0, 3).map((r) => { const s = roomSpec(r.type); return `${name(r.id)}: ${formatArea(r.area, units)}, ${L(r.width)} wide; ${formatArea(s.minArea, units)} and ${L(s.minWidth)} are comfortable.`; }).join(' ') });
 
