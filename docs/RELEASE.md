@@ -1,5 +1,9 @@
-**Installing:** download `House-Design-Studio-Setup-1.2.2.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
+**Installing:** download `House-Design-Studio-Setup-1.2.3.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
+
+**New in 1.2.3**
+
+- On PCs without a graphics card the 3D view is about five times as fast, and it no longer stands still after a jump to another view
 
 **New in 1.2.2**
 
