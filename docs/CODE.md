@@ -47,6 +47,9 @@ The live view (three.js, WebGL 2) takes its indirect light from grids of light p
 camera rests, a path-traced photo fades in over it. `autoLook` develops outside views `punchy` +0.6 stops and inside views `natural` +0.2; `settings.look` can fix one look.
 After a jump the old picture is held until the new one has been metered, and the light of another project is dropped (`MaterialShop.forget`).
 A room without light of its own borrows a little of the sky without its blue (`lend` in `materials.ts`).
+A part takes the light of the room in `space` (`'outside'` for the open air). A builder that knows the room must say it; otherwise `nearRoom` guesses from the middle of the part, which for a garden wall
+is indoors. `tests/unit/facing.test.ts` checks this. `roomKeyAt` with a height knows that a tank on the roof is above every room.
+Outdoors, glass and metal mirror land, road and neighbours (`mirror` in `live.ts`). Scenery farther away than `SUN_REACH` (80 m) does not hide the sun, in all three renderers.
 
 ## Pictures
 
@@ -144,6 +147,7 @@ A room without light of its own borrows a little of the sky without its blue (`l
 ## Pitfalls met so far
 
 - `Rng.weighted` takes pairs `[value, weight]`. `sunHours(lat, day)` in that order. `Room` has `roomType`, not `type`.
+- After a change in `native/` the pictures of the library need the new renderer as well: `node scripts/tools.mjs` builds it, `npm run pictures` alone uses the old one.
 - Windows headers define `near` and `far` as macros; `native/main.c` undefines them.
 - Two materials with one id: the second silently won, and kitchens got roof tiles on the floor. `materials.ts` now throws.
 - Rounded furniture options must exist in the catalogue (`tests/unit/library.test.ts` checks them).

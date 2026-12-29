@@ -45,11 +45,12 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 
 - Pictures of everything in the library: 26 interiors, 36 doors and windows, 347 pieces of furniture and all 1,060 homes (`npm run pictures` renders what is missing, about 4 s a home on
   four cores). After a change to a home delete its PNG in `out/pictures/designs` and its file in `public/pictures/designs`.
+- An open plot is staked out with a lime line and corner stones until something fences it (`stakeOut` in `src/build/site.ts`).
 - The 3D view turns into a photo at rest: own noise filter first, Intel's denoiser after 64 light paths a pixel.
 
 ## Releases
 
-Version 1.0.0 (28 December) and 1.1.0 (29 December) are on the Releases page. A run of *Windows* on GitHub with `release` tests, packs, installs, uses, starts the portable version, removes
+Versions 1.0.0 (28 December), 1.1.0 and 1.1.1 (29 December) are on the Releases page. A run of *Windows* on GitHub with `release` tests, packs, installs, uses, starts the portable version, removes
 the app again and puts the files on the page. Raise the version in `package.json` first, and say what is new in `docs/RELEASE.md`. Not tried on a real graphics card yet.
 
 ## Now: pictures and graphics card

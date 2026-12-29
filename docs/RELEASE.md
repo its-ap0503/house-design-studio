@@ -1,5 +1,11 @@
-**Installing:** download `House-Design-Studio-Setup-1.1.0.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
+**Installing:** download `House-Design-Studio-Setup-1.1.1.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
+
+**New in 1.1.1**
+
+- The 3D view looks almost like the finished photo while you move: garden walls, roof tanks, trees and windows have their true colours
+- An empty plot is marked out and in the middle of the view from the start
+- Homes among hills get the golden evening sun
 
 **New in 1.1.0**
 
