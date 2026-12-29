@@ -72,6 +72,21 @@ try {
   await page.waitForTimeout(1500);
   await shot('start');
 
+  // 1536 is what a window has on the most common laptop: 1920 dots at 125 %.
+  const lens = await page.context().newCDPSession(page);
+  for (const width of [1040, 1280, 1536, 1920]) {
+    await lens.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.waitForTimeout(200);
+    const bar = await page.evaluate(() => {
+      const middle = (e) => { const b = e.getBoundingClientRect(); return Math.round(b.top + b.height / 2); };
+      const all = [...document.querySelectorAll('.find-line.wraps select')];
+      return { apart: Math.abs(middle(document.querySelector('.order svg')) - middle(all.at(-1))), lines: new Set(all.map(middle)).size };
+    });
+    must(bar.apart < 3 && bar.lines <= (width < 1500 ? 2 : 1), `the filters sit well in a window ${width} wide, on ${bar.lines === 1 ? 'one line' : `${bar.lines} lines`}`);
+  }
+  await lens.send('Emulation.clearDeviceMetricsOverride');
+  await lens.detach();
+
   await page.fill('input[aria-label="Search designs"]', '2 bed');
   await page.waitForTimeout(800);
   await page.locator('.card').first().click();

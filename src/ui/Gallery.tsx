@@ -84,9 +84,10 @@ export function Gallery() {
           <Select label="Size" value={wish.size} onChange={(size) => set({ size })} options={[['', 'Any size'], ...SIZES.map((s) => [s.id, s.label] as [string, string])]} />
           <Select label="Outside style" value={wish.facade} onChange={(facade) => set({ facade })} options={[['', 'Any outside'], ...styleOptions('facade', 'all')[0]!.items]} />
           <Select label="Inside style" value={wish.interior} onChange={(interior) => set({ interior })} options={[['', 'Any inside'], ...styleOptions('interior', 'all')[0]!.items]} />
-          <span style={{ flex: 1 }} />
-          <ArrowDownUp size={14} style={{ color: 'var(--ink-3)', flex: 'none' }} />
-          <Select label="Order" value={wish.sort} onChange={(sort) => set({ sort })} options={[['mixed', 'Mixed'], ['small', 'Smallest first'], ['large', 'Largest first'], ['name', 'By name']]} />
+          <span className="order">
+            <ArrowDownUp size={14} />
+            <Select label="Order" value={wish.sort} onChange={(sort) => set({ sort })} options={[['mixed', 'Mixed'], ['small', 'Smallest first'], ['large', 'Largest first'], ['name', 'By name']]} />
+          </span>
         </div>
         <div className="find-line tags">
           <button type="button" className="chip" aria-pressed={wish.saved} onClick={() => set({ saved: !wish.saved })}><Star size={12} fill={wish.saved ? 'currentColor' : 'none'} /> Starred{saved.length ? ` ${saved.length}` : ''}</button>
