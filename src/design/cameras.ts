@@ -143,7 +143,7 @@ export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6
   const away = street ? Math.min(ideal, kerb / Math.cos(rad(turn))) : Math.min(ideal, high ? 75 : 46);
   const at = mad(c, d, side === 'above' ? away * 0.78 : away);
   // The other sides are seen from above the neighbours' roofs.
-  const up = side === 'above' ? away * 0.92 : street ? 2 + top * 0.2 : top * 0.55 + away * 0.42;
+  const up = side === 'above' ? away * 0.92 : street ? 2 + top * 0.2 : top * 0.55 + away * (high ? 0.6 : 0.42);
   return aim(pts, [at.x, up, -at.y], [c.x, top * 0.45, -c.y], aspect, side === 'above' ? 0 : 0.02);
 }
 
