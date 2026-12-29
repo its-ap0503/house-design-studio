@@ -39,6 +39,8 @@ uniform highp sampler3D lightGrid;
 uniform vec3 gridMin, gridSize, gridDims;
 uniform vec3 boxMin, boxMax, boxEye;
 uniform float ambient, borrowed;
+/* Switches and not defines: textures and light arrive in the middle of the work, and a new shader each time would make the view stutter. */
+uniform bool textured, gridded, boxed;
 
 /* Light from outside. In a room whose own light is not known yet it loses the blue of the sky, as pale walls and lamps would see to. */
 vec3 lend(vec3 c) { return mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.1, 1.0, 0.86), borrowed) * ambient; }
@@ -71,11 +73,11 @@ vec3 roomReflection(vec3 viewDir, vec3 n, float rough) {
   vec3 r = reflect(-viewDir, n);
   r = normalize(mix(r, n, pow4(rough)));
   r = transformDirectionByInverseViewMatrix(r, viewMatrix);
-  #ifdef HDS_BOX
+  if (boxed) {
     vec3 a = (boxMax - vAt) / r, b = (boxMin - vAt) / r;
     vec3 f = max(a, b);
     r = vAt + r * max(0.0, min(min(f.x, f.y), f.z)) - boxEye;
-  #endif
+  }
   return textureLod(envMap, envMapRotation * normalize(r), roughnessToMip(rough)).rgb * envMapIntensity;
 }
 #endif
@@ -91,17 +93,15 @@ void RE_Direct_Thin(const in IncidentLight light, const in vec3 p, const in vec3
 `;
 
 const SURFACE = /* glsl */ `
-#ifdef HDS_TEXTURE
-  vec4 surfDetail = texture2D(mapDetail, vSurf);
+vec4 surfDetail = vec4(0.5, 0.5, roughness, 1.0);
+if (textured) {
+  surfDetail = texture2D(mapDetail, vSurf);
   diffuseColor.rgb = texture2D(mapColour, vSurf).rgb;
-#else
-  vec4 surfDetail = vec4(0.5, 0.5, roughness, 1.0);
-#endif
+}
 `;
 
 const NORMAL = /* glsl */ `
-#ifdef HDS_TEXTURE
-{
+if (textured) {
   vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
   vec2 s0 = dFdx(vSurf), s1 = dFdy(vSurf);
   vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
@@ -113,18 +113,18 @@ const NORMAL = /* glsl */ `
     normal = normalize(T * (bend.x * k) + B * (bend.y * k) + normal * sqrt(max(0.04, 1.0 - dot(bend, bend))));
   }
 }
-#endif
 `;
 
 const LIGHT = /* glsl */ `
 vec3 worldN = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix);
-#ifdef HDS_GRID
+if (gridded) {
   irradiance += gridLight(vAt, worldN);
   #ifdef HDS_THIN
     irradiance = mix(irradiance, gridLight(vAt, -worldN), thin * 0.5);
   #endif
-#elif defined(USE_ENVMAP)
-  irradiance += lend(getIBLIrradiance(geometryNormal));
+}
+#ifdef USE_ENVMAP
+else irradiance += lend(getIBLIrradiance(geometryNormal));
 #endif
 #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
   radiance += lend(roomReflection(geometryViewDir, geometryNormal, material.roughness));
@@ -229,6 +229,7 @@ export class MaterialShop {
       relief: { value: water ? 0.35 : 1 }, thin: { value: m.pattern === 'leaf' ? 0.4 : (m.transmission ?? 0) },
       lightGrid: { value: this.noGrid }, gridMin: { value: new THREE.Vector3() }, gridSize: { value: new THREE.Vector3(1, 1, 1) }, gridDims: { value: new THREE.Vector3(1, 1, 1) },
       boxMin: { value: new THREE.Vector3() }, boxMax: { value: new THREE.Vector3() }, boxEye: { value: new THREE.Vector3() }, ambient: { value: 1 }, borrowed: { value: 0 },
+      textured: { value: false }, gridded: { value: false }, boxed: { value: false },
     };
     p.userData.uniforms = uniforms;
     p.onBeforeCompile = (s) => {
@@ -242,7 +243,7 @@ export class MaterialShop {
         .replace('#include <map_fragment>', SURFACE)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.03, surfDetail.z);')
         .replace('#include <normal_fragment_maps>', NORMAL)
-        .replace('#include <emissivemap_fragment>', '#ifdef HDS_TEXTURE\ntotalEmissiveRadiance *= diffuseColor.rgb;\n#endif')
+        .replace('#include <emissivemap_fragment>', 'if (textured) totalEmissiveRadiance *= diffuseColor.rgb;')
         .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${REFLECT}`)
         .replace('#include <lights_fragment_maps>', LIGHT)
         .replace('#include <aomap_fragment>', OCCLUDE)
@@ -287,8 +288,7 @@ export class MaterialShop {
     const u = p.userData.uniforms as Record<string, { value: unknown }>;
     u.mapColour!.value = t.colour;
     u.mapDetail!.value = t.detail;
-    if (p.surface.pattern !== 'water') p.defines!.HDS_TEXTURE = '';
-    p.needsUpdate = true;
+    u.textured!.value = p.surface.pattern !== 'water';
   }
 
   private upload(data: Uint8ClampedArray, set: TextureSet, space: THREE.ColorSpace): THREE.DataTexture {
@@ -334,30 +334,28 @@ export class MaterialShop {
     const out = this.rooms.get('');
     const r = this.rooms.get(p.room) ?? out;
     const u = p.userData.uniforms as Record<string, { value: unknown }>;
-    const defs = p.defines!;
-    const was = `${'HDS_GRID' in defs}${'HDS_BOX' in defs}${Boolean(p.envMap)}`;
-    delete defs.HDS_GRID;
-    delete defs.HDS_BOX;
+    const mirrored = Boolean(p.envMap);
     p.envMap = r?.env ?? out?.env ?? null;
     // A room whose surroundings have not been worked out yet gets a little of the sky.
     const lent = p.room !== '' && !this.rooms.get(p.room)?.env;
     (u.ambient as { value: number }).value = lent ? 0.06 : 1;
     (u.borrowed as { value: number }).value = lent ? 1 : 0;
     // The grid around the house knows nothing about the inside of a room.
-    if (r?.volume && (r !== out || p.room === '')) {
-      defs.HDS_GRID = '';
-      u.lightGrid!.value = r.volume;
+    const grid = r?.volume && (r !== out || p.room === '') ? r.volume : null;
+    u.gridded!.value = grid !== null;
+    u.lightGrid!.value = grid ?? this.noGrid;
+    if (r && grid) {
       u.gridMin!.value = r.min;
       u.gridSize!.value = r.size;
       u.gridDims!.value = r.dims;
     }
+    u.boxed!.value = Boolean(r?.box && r.env);
     if (r?.box && r.env) {
-      defs.HDS_BOX = '';
       u.boxMin!.value = r.box.min;
       u.boxMax!.value = r.box.max;
       u.boxEye!.value = r.eye;
     }
-    if (was !== `${'HDS_GRID' in defs}${'HDS_BOX' in defs}${Boolean(p.envMap)}`) p.needsUpdate = true;
+    if (mirrored !== Boolean(p.envMap)) p.needsUpdate = true;
   }
 
   /** Changes the size of surface pictures and makes them again. */
