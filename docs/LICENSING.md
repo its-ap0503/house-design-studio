@@ -1,6 +1,6 @@
 # Licences: what was checked
 
-Checked on 29 December 2026 for version 1.2.0. This is a careful technical check, not legal advice.
+Checked on 29 December 2026 for version 1.2.1. This is a careful technical check, not legal advice.
 
 | Part | Licence | Result |
 |---|---|---|

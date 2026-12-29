@@ -1,5 +1,10 @@
-**Installing:** download `House-Design-Studio-Setup-1.2.0.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
+**Installing:** download `House-Design-Studio-Setup-1.2.1.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
+
+**New in 1.2.1**
+
+- House Design Studio is open source, under the Apache License 2.0
+- *About* shows the full licences of all parts made by others
 
 **New in 1.2.0**
 

@@ -2,7 +2,7 @@ import { newId } from './ids';
 import type { Facade, Level, Project, ProjectSettings, SheetSettings, Site, StructureSettings, Tier } from './types';
 
 export const APP_NAME = 'House Design Studio';
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 export const FILE_EXTENSION = 'house';
 
 export const DEFAULT_FACADE: Facade = {
