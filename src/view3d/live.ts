@@ -718,7 +718,7 @@ export class LiveView {
         this.reading = false;
         // What was measured before a jump says nothing about the view after it.
         if (jumped !== this.jumped) return this.invalidate();
-        if (!Number.isFinite(ev)) return;
+        if (!Number.isFinite(ev)) return this.unmeasured();
         const first = this.wanted === null;
         this.wanted = ev;
         if (first) this.exposure = ev;
@@ -726,8 +726,16 @@ export class LiveView {
       },
       () => {
         this.reading = false;
+        this.unmeasured();
       },
     );
+  }
+
+  /** A view whose brightness cannot be measured is shown at once, as bright as the one before it. */
+  private unmeasured(): void {
+    if (this.wanted !== null) return;
+    this.wanted = this.exposure;
+    this.invalidate();
   }
 
   /** Stops that the picture drawn last needs. */
