@@ -7,11 +7,11 @@ It needs no account and no internet, and everything stays on your PC.
 
 ## Download and install
 
-### [⬇ Download for Windows](https://github.com/its-ap0503/house-design-studio/releases/download/v1.2.0/House-Design-Studio-Setup-1.2.0.exe)
+### [⬇ Download for Windows](https://github.com/its-ap0503/house-design-studio/releases/latest/download/House-Design-Studio-Setup.exe)
 
 Windows 10 or 11, 64 bit. About 170 MB. No administrator password needed.
 
-1. **Download.** Click the link above. The file `House-Design-Studio-Setup-1.2.0.exe` goes to your *Downloads* folder.
+1. **Download.** Click the link above. The file `House-Design-Studio-Setup.exe` goes to your *Downloads* folder.
    If Edge says it "isn't commonly downloaded", point at the file in the downloads list, then choose **⋯**, **Keep**, **Show more**, **Keep anyway**.
 2. **Open the file.** If a blue window says "Windows protected your PC", choose **More info**, then **Run anyway**.
    Windows shows this because the app is new and not signed with a paid certificate.
