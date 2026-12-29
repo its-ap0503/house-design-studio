@@ -15,6 +15,7 @@ import { buildPlates } from './plates';
 import { buildRailing, railingMaterials } from './railing';
 import { gutterPipes } from './gutters';
 import { buildRoof, roofBase } from './roofs';
+import { fenced } from './site';
 import { buildStair, prism, stairLayout, stairMaterials } from './stairs';
 import { GROUND_USES, lowestLevel, slabTop, supportHeight } from './support';
 
@@ -1157,7 +1158,7 @@ export class HouseBuilder {
       const points = ctx.byKind.service.filter((s) => s.levelId === level.id && !s.hidden);
       if (points.length) chunks.push(this.use(`plates:${level.id}`, [ctx.geoms[i], level, ...points], () => buildPlates(ctx, i, points)));
     });
-    const site = [project.site, facade, ctx.geoms[0], ...ctx.byKind.slab];
+    const site = [project.site, facade, ctx.geoms[0], fenced(ctx), ...ctx.byKind.slab];
     const old = this.siteMemo;
     if (old && old.deps.length === site.length && old.deps.every((d, i) => d === site[i])) chunks.push(...old.value);
     else {

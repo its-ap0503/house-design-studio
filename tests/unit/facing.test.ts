@@ -39,3 +39,14 @@ describe('the room a surface says it faces', () => {
     });
   }
 });
+
+describe('an open plot', () => {
+  it('is staked out until a wall, fence or hedge stands around it', () => {
+    const project = makeDesign((designs as Design[]).find((d) => d.id === 'm008')!)!;
+    const builder = new HouseBuilder(buildItem, buildSite);
+    const lime = (): number => builder.build(project).chunks.find((c) => c.id === 'site')!.parts.filter((p) => p.material === 'paint:#f4f1e8:matt').length;
+    expect(lime()).toBe(0);
+    project.entities = Object.fromEntries(Object.entries(project.entities).filter(([, e]) => e.kind !== 'railing' || e.use === 'railing'));
+    expect(lime()).toBe(1);
+  });
+});

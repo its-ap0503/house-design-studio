@@ -1,4 +1,4 @@
-import { bounds, offsetRegions, region, simplifyRing, subtract } from '@/geometry/polygon';
+import { type Region, bounds, offsetRegions, rectRing, region, simplifyRing, subtract } from '@/geometry/polygon';
 import type { MaterialRef, Site, Vec2 } from '@/model/types';
 import { buildSurroundings } from './context';
 import type { HouseContext } from './house';
@@ -22,6 +22,23 @@ export function buildingLine(s: Site): Vec2[] {
   return [{ x: b.minX + by.west!, y: b.minY + by.south! }, { x: b.maxX - by.east!, y: b.minY + by.south! }, { x: b.maxX - by.east!, y: b.maxY - by.north! }, { x: b.minX + by.west!, y: b.maxY - by.north! }];
 }
 
+/** Whether a wall, fence or hedge shows where the plot ends. */
+export const fenced = (ctx: HouseContext): boolean => ctx.byKind.railing.some((r) => r.use !== 'railing' && !r.hidden);
+
+/** Lime line and corner stones, as a surveyor leaves them. Without them an open plot can't be told from the land around it. */
+function stakeOut(set: PartSet, plot: Region): void {
+  const lime = set.mesh('site', 'paint:#f4f1e8:matt');
+  for (const r of subtract([plot], offsetRegions([plot], -0.1))) flat(lime, r.outer, r.holes, 0.006, true);
+  const stone = set.mesh('site', 'granite-grey');
+  const cap = set.mesh('site', 'paint:#c8452f:matt');
+  for (const p of plot.outer) {
+    const [a, b] = [0.09, 0.4];
+    const post = (h: number): Vec2[] => rectRing(p.x - h, p.y - h, p.x + h, p.y + h);
+    prism(stone, post(a), -0.1, b);
+    prism(cap, post(a + 0.004), b - 0.1, b + 0.004);
+  }
+}
+
 /** Plot, land around it, footpath and road. */
 export function buildSite(ctx: HouseContext): Chunk[] {
   const { project } = ctx;
@@ -33,6 +50,7 @@ export function buildSite(ctx: HouseContext): Chunk[] {
   const holes = [...pools, ...offsetRegions(ctx.geoms[0]?.footprint ?? [], -0.05)];
   const inside = holes.length ? subtract([plot], holes) : [plot];
   for (const r of inside) flat(set.mesh('site', site.ground), r.outer, r.holes, 0, true);
+  if (!fenced(ctx)) stakeOut(set, plot);
 
   // Land beyond the plot, in rings so that far ground does not need many triangles.
   const far = 160;
