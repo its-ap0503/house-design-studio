@@ -84,4 +84,6 @@ jobs:
           tag="v$(node -p "require('./package.json').version")"
           gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "House Design Studio ${tag#v}" --notes-file docs/RELEASE.md
           gh release edit "$tag" --notes-file docs/RELEASE.md
+          # A name that stays the same in every version, for a link that always gives the newest one.
+          cp release/*Setup-*.exe release/House-Design-Studio-Setup.exe
           gh release upload "$tag" release/*.exe --clobber

@@ -51,7 +51,9 @@ shine, textures and roof heights, and open as normal, fully editable projects.
 ## Releases
 
 Versions 1.0.0 (28 December), 1.1.0, 1.1.1 and 1.2.0 (29 December) are on the Releases page. A run of *Windows* on GitHub with `release` tests, packs, installs, uses, starts the portable version, removes
-the app again and puts the files on the page. Raise the version in `package.json` first, and say what is new in `docs/RELEASE.md`. Not tried on a real graphics card yet.
+the app again and puts the files on the page. Raise the version in `package.json` first, and say what is new in `docs/RELEASE.md`. The download link in the README
+names version 1.2.0. From the next release on, the run also adds `House-Design-Studio-Setup.exe`, a copy without the version in its name: once that release is out, change the README, once, to
+`releases/latest/download/House-Design-Studio-Setup.exe`, which always gives the newest version. Not tried on a real graphics card yet.
 
 ## Now: pictures and graphics card
 
