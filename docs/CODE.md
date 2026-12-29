@@ -46,6 +46,7 @@
 The live view (three.js, WebGL 2) takes its indirect light from grids of light probes that the path tracer works out in WebAssembly workers, room by room. When the
 camera rests, a path-traced photo fades in over it. `autoLook` develops outside views `punchy` +0.6 stops and inside views `natural` +0.2; `settings.look` can fix one look.
 After a jump the old picture is held until the new one has been metered, and the light of another project is dropped (`MaterialShop.forget`).
+Until then the house is drawn once and no more: frames that never reach the screen pile up without a graphics card, and the window stood still for ten seconds. `npm run test:view` counts them.
 A room without light of its own borrows a little of the sky without its blue (`lend` in `materials.ts`).
 A part takes the light of the room in `space` (`'outside'` for the open air). A builder that knows the room must say it; otherwise `nearRoom` guesses from the middle of the part, which for a garden wall
 is indoors. `tests/unit/facing.test.ts` checks this. `roomKeyAt` with a height knows that a tank on the roof is above every room.

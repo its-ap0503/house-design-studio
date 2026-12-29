@@ -9,6 +9,7 @@
 | `npm run dev` | the app in Electron, from source |
 | `npm run typecheck`, `npm test` | must both pass before a push |
 | `npm run test:pictures` | compares pictures of the processor and the graphics card, and strips with whole ones, in Edge |
+| `npm run test:view` | checks in Edge that the 3D view does no needless work; `-- --soft` as on a PC without a graphics card |
 | `npx vitest run tests/unit/roof.test.ts` | one test file; run only what failed while fixing |
 | `npm run designs` | draws up the design library again (about 7 minutes) into `src/data/designs.json` |
 | `npm run pictures` | renders the pictures that ship with the app; can be stopped and started again |

@@ -76,6 +76,8 @@ const CLEAR = new Set<PartClass>(['water', 'light']);
 const PHOTO_LIMIT = 320;
 /** From here on the picture is worth the better cleaner. */
 const WELL_AT = 64;
+/** How long the last picture stays after a jump at most, ms: while there is no sky yet, and while the brightness is being measured. */
+const PATIENCE = { sky: 1200, light: 6000 };
 
 /** The live 3D picture of the house. One instance serves the whole app, so that nothing is rebuilt when views change. */
 export class LiveView {
@@ -121,6 +123,7 @@ export class LiveView {
   protected wanted: number | null = null;
   private metered = 0;
   private jumped = performance.now();
+  private patience: ReturnType<typeof setTimeout> | undefined;
   private dirty = true;
   private raf = 0;
   private width = 2;
@@ -593,9 +596,21 @@ export class LiveView {
       this.exposure += (this.wanted - this.exposure) * Math.min(1, dt * 7);
       again = true;
     }
-    if (this.dirty || again) this.draw();
+    // A view that is being measured is not drawn again until that is done. It would not get onto the screen, so nothing would hold it back,
+    // and on a PC without a graphics card that would pile up many seconds of work.
+    if ((this.dirty || again) && !(this.reading && this.waiting)) this.draw();
     if (again) this.invalidate();
   };
+
+  /** After a jump the last picture stays for a moment, until it is known how bright the new one is. */
+  private get waiting(): boolean {
+    return this.wanted === null && this.left > 0;
+  }
+
+  /** What is left of that moment, ms. */
+  private get left(): number {
+    return this.jumped + (this.reading ? PATIENCE.light : PATIENCE.sky) - performance.now();
+  }
 
   /** Whether the camera stands in a room, which is developed in a calmer way than the sunny outside. */
   private inRoom(): boolean {
@@ -632,9 +647,9 @@ export class LiveView {
       r.render(this.scene, this.camera);
       this.measure();
     }
-    // After a jump the last picture stays for a moment, until it is known how bright the new one is.
-    if (this.wanted === null && performance.now() - this.jumped < 1200) {
-      this.invalidate();
+    if (this.waiting) {
+      clearTimeout(this.patience);
+      this.patience = setTimeout(() => this.invalidate(), this.left);
       return false;
     }
     const shade = !photo && !this.software && this.options.quality !== 'light';
@@ -697,14 +712,17 @@ export class LiveView {
     // Without its sky the house is almost dark, which would make the next moments far too bright.
     if (!this.skyThere || this.reading || (this.wanted !== null && this.metered % 6 && !this.photoOn)) return;
     this.reading = true;
+    const { jumped } = this;
     void this.brightness().then(
       (ev) => {
         this.reading = false;
+        // What was measured before a jump says nothing about the view after it.
+        if (jumped !== this.jumped) return this.invalidate();
         if (!Number.isFinite(ev)) return;
         const first = this.wanted === null;
         this.wanted = ev;
         if (first) this.exposure = ev;
-        if (Math.abs(ev - this.exposure) > 0.02) this.invalidate();
+        if (first || Math.abs(ev - this.exposure) > 0.02) this.invalidate();
       },
       () => {
         this.reading = false;
@@ -1021,6 +1039,7 @@ export class LiveView {
   dispose(): void {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.timer);
+    clearTimeout(this.patience);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     void this.starting?.then((t) => t?.dispose());

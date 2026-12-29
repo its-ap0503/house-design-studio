@@ -24,6 +24,7 @@
     "pictures": "node scripts/pictures-all.mjs",
     "test": "vitest run",
     "test:pictures": "node tests/e2e/pictures.mjs",
+    "test:view": "node tests/e2e/view.mjs",
     "dist": "node scripts/tools.mjs --installer && npm run build && node scripts/installer.mjs",
     "dist:dir": "node scripts/tools.mjs --installer && npm run build && node scripts/installer.mjs --dir"
   },
