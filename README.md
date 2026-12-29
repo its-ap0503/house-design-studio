@@ -54,6 +54,7 @@ Structural sizes and costs are estimates for early design. A licensed engineer h
 
 ## Licence
 
-House Design Studio is open source under the [Apache License 2.0](LICENSE), © 2026 Alok Pandey. You may use, change, share and sell it, as long as you keep the licence and the [notices](NOTICE).
+House Design Studio is open source under the [GNU General Public License 3](LICENSE), © 2026 Alok Pandey. You may use, change and share it. Whoever passes on the app or a changed version has to do so under the same licence, with the source code and the [notices](NOTICE).
+Versions up to 1.2.1 came under the Apache License 2.0.
 It comes without any warranty. The houses, drawings and pictures you make with it are yours.
 Parts by others keep [their own licences](public/licences.txt); [LICENSING](docs/LICENSING.md) lists what was checked. To help, see [CONTRIBUTING](CONTRIBUTING.md).

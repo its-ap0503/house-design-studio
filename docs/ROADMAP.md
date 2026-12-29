@@ -47,11 +47,11 @@ shine, textures and roof heights, and open as normal, fully editable projects.
   four cores). After a change to a home delete its PNG in `out/pictures/designs` and its file in `public/pictures/designs`.
 - An open plot is staked out with a lime line and corner stones until something fences it (`stakeOut` in `src/build/site.ts`).
 - The 3D view turns into a photo at rest: own noise filter first, Intel's denoiser after 64 light paths a pixel.
-- Open source under Apache 2.0: `LICENSE`, `NOTICE`, `CONTRIBUTING.md`; what was checked is in `docs/LICENSING.md`. Installers from 1.2.1 on carry all licence texts.
+- Open source under GPL 3 (up to 1.2.1 under Apache 2.0): `LICENSE`, `NOTICE`, `CONTRIBUTING.md`; what was checked is in `docs/LICENSING.md`. Installers from 1.2.1 on carry all licence texts.
 
 ## Releases
 
-Versions 1.0.0 (28 December), 1.1.0, 1.1.1, 1.2.0 and 1.2.1 (29 December) are on the Releases page. A run of *Windows* on GitHub with `release` tests, packs, installs, uses, starts the portable version, removes
+Versions 1.0.0 (28 December), 1.1.0, 1.1.1, 1.2.0, 1.2.1 and 1.2.2 (29 December) are on the Releases page. A run of *Windows* on GitHub with `release` tests, packs, installs, uses, starts the portable version, removes
 the app again and puts the files on the page. Raise the version in `package.json` first, and say what is new in `docs/RELEASE.md`. The run also
 adds `House-Design-Studio-Setup.exe`, a copy without the version in its name, so the download link in the README always gives the newest version. Not tried on a real graphics card yet.
 

@@ -1,5 +1,12 @@
-**Installing:** download `House-Design-Studio-Setup-1.2.1.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
+**Installing:** download `House-Design-Studio-Setup-1.2.2.exe` and open it. Windows may say "Windows protected your PC", because the file is not signed with a paid certificate:
 choose *More info*, then *Run anyway*. No administrator is needed. The *portable* file runs without installing.
+
+**New in 1.2.2**
+
+- The app is now under the GNU General Public License 3
+- Your graphics card is shown by its real name
+- The order menu of the design gallery stays beside its icon
+- Pictures of doors and windows show the whole door or window
 
 **New in 1.2.1**
 
