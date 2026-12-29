@@ -101,6 +101,7 @@ Outdoors, glass and metal mirror land, road and neighbours (`mirror` in `live.ts
 - Floor 0 is the plinth, floor f the slab above level f−1. A beam with `position: 'top'` on level i carries floor i+1, `'plinth'` floor i. The slab of floor f is as thick as
   `levels[f].slab`, the top one as the last level's.
 - `setout.ts` draws a frame (`layout.ts`), then lets slabs, beams, columns and footings grow until every check holds. What it makes has `auto: true` and is replaced the next
+  Beams and columns grow in steps of 10 cm (`structure.sizes` 'few', also when left out) or 5 cm ('exact'). Over 40 homes: a third fewer beam sizes, a fifth fewer column sizes, 1.8 % more concrete.
   time; what a person changes or moves loses `auto` and stays. `houseMark` tells whether the house or the settings have changed since.
 - `area.ts` (`framed`) adds terraces and porch roofs on posts to the floors. Posts wider than 0.2 m mark the places for real columns; decorative columns carry nothing.
 - `model.ts` makes the frame, `loads.ts` brings the weights down to it, `lateral.ts` has earthquake and wind, `solve.ts` solves it with every floor stiff in its own plane.

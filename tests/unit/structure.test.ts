@@ -45,6 +45,16 @@ describe('setting out and checking the structure of whole houses', () => {
     expect(r.quantities.steel).toBeGreaterThan(1000);
   });
 
+  it('gives a house few sizes of beams and columns unless exact ones are asked for', () => {
+    const sizes = (p: Project): string[] => [...new Set(Object.values(p.entities).flatMap((e) => (e.kind === 'beam' || (e.kind === 'column' && !e.decorative) ? [`${e.kind} ${e.width} ${e.depth}`] : [])))];
+    const few = house('h199');
+    const exact = house('h199', (p) => { p.structure.sizes = 'exact'; });
+    expect(sizes(few).length).toBeLessThan(sizes(exact).length * 0.75);
+    expect([over(analyse(houseContext(few))), over(analyse(houseContext(exact)))]).toEqual([[], []]);
+    const concrete = (p: Project): number => Object.values(analyse(houseContext(p)).quantities.concrete).reduce((t, x) => t + x, 0);
+    expect(concrete(few)).toBeLessThan(concrete(exact) * 1.06);
+  });
+
   it('fixes a steel beam stiffly to its only support', () => {
     // In this house a short beam sticks out past the beam that carries it.
     expect(over(analyse(houseContext(house('h255', (p) => { p.structure.system = 'steel-frame'; }))))).toEqual([]);

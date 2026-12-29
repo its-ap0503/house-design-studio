@@ -68,7 +68,7 @@ Try the released app on the owner's PC.
 - The denoiser needs three files of Microsoft's C++ runtime. The installers made on GitHub carry them; one packed on Linux does not, and then the app uses its own filter and says so once.
 - Blueprints: PDF shows flat colours where the screen shows textures; furniture in DXF files does not hide the lines under it (no wipeouts);
   no way yet to move a view on its sheet.
-- Structure: beams in one line may still have different depths, and columns can stand a hand's breadth out of line with each other; evening both out would make building easier.
+- Structure: columns can stand a hand's breadth out of line with each other; evening that out would make building easier. Beams in one line differ by one step of depth at most.
 - `itemFinishes` checks the catalogue default instead of the item's option for moulded wall panels.
 - The bar with views in the design sheet wraps to two rows for big houses.
 - Terraces on top of a house could get a stair head room.

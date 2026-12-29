@@ -19,6 +19,9 @@ import { designSlabs } from './slabs';
 
 const step = (x: number, by: number): number => Math.round(Math.ceil(x / by - 1e-6) * by * 1000) / 1000;
 
+/** Steps in which beams and columns grow. A house of few sizes needs few moulds and leaves less to mix up on site. */
+const paceOf = (p: Project): number => (p.structure.sizes === 'exact' ? 0.05 : 0.1);
+
 /** Everything that the structure depends on and that is not part of it, boiled down to one short text. */
 export function houseMark(project: Project): string {
   let h = 5381;
@@ -95,6 +98,7 @@ function draftFrame(ctx: HouseContext, plan: FramePlan): Draft {
   const steel = s.system === 'steel-frame';
   const code = ctx.project.settings.codes;
   const first = STEEL_SECTIONS[code];
+  const pace = paceOf(ctx.project);
   const columns: Draft['columns'] = [];
   for (const c of plan.columns) {
     // Low houses start with square columns, taller ones with a longer side along the wall.
@@ -115,7 +119,7 @@ function draftFrame(ctx: HouseContext, plan: FramePlan): Draft {
     const beam: Beam = {
       id: newId('b'), kind: 'beam', levelId: ctx.levels[Math.max(0, b.floor - 1)]!.id, a, b: e,
       width: steel && b.floor ? section.width : thick > 0.18 || b.floor === 0 ? 0.23 : 0.2,
-      depth: steel && b.floor ? section.depth : b.floor === 0 ? Math.max(0.3, step(L / 14, 0.05)) : Math.max(0.3, slab + 0.15, step(L / 13, 0.05)),
+      depth: steel && b.floor ? section.depth : b.floor === 0 ? Math.max(0.3, step(L / 14, pace)) : Math.max(0.3, step(Math.max(slab + 0.15, L / 13), pace)),
       shape: steel && b.floor ? 'steel' : 'rect', position: b.floor === 0 ? 'plinth' : 'top', auto: true,
     };
     return { beam, line: `${b.floor}:${plan.lines.indexOf(b.line)}` };
@@ -159,6 +163,7 @@ function grow(ctx: HouseContext, d: Draft): boolean {
   if (!solved.results.length) return false;
   const found = designFrame(ctx, solved);
   const code = ctx.project.settings.codes;
+  const pace = paceOf(ctx.project);
   let more = false;
   const beamOf = new Map(found.beams.map((b) => [b.id, b]));
   const linksColumns = new Set(solved.model.members.filter((m) => m.kind === 'beam' && m.onColumn[0] && m.onColumn[m.onColumn.length - 1] && m.onColumn.length === 2).map((m) => m.id));
@@ -183,9 +188,9 @@ function grow(ctx: HouseContext, d: Draft): boolean {
       }
       continue;
     }
-    if (e.depth < 0.6 || (e.depth < 0.75 && e.width >= 0.3)) e.depth = step(Math.min(0.75, e.depth + big), 0.05);
+    if (e.depth < 0.6 || (e.depth < 0.75 && e.width >= 0.3)) e.depth = step(Math.min(0.75, e.depth + big), pace);
     else if (e.width < 0.45) e.width = e.width < 0.3 ? 0.3 : step(e.width + 0.05, 0.05);
-    else if (e.depth < 1) e.depth = step(e.depth + big, 0.05);
+    else if (e.depth < 1) e.depth = step(e.depth + big, pace);
     else continue;
     more = true;
   }
@@ -195,7 +200,7 @@ function grow(ctx: HouseContext, d: Draft): boolean {
   for (const b of d.beams) {
     const most = lines.get(b.line);
     if (most !== undefined && b.beam.shape === 'rect' && b.beam.depth < most - 0.101 && dist(b.beam.a, b.beam.b) > 2) {
-      b.beam.depth = step(most - 0.1, 0.05);
+      b.beam.depth = step(most - 0.1, pace);
       more = true;
     }
   }
@@ -203,12 +208,12 @@ function grow(ctx: HouseContext, d: Draft): boolean {
   const loose = swayTooFar(ctx, solved);
   if (loose.length) {
     const soft = d.beams.filter((b) => b.beam.shape === 'rect' && b.beam.depth < 0.45 && loose.some((i) => b.beam.levelId === ctx.levels[i]!.id));
-    for (const b of soft) b.beam.depth = step(b.beam.depth + 0.05, 0.05);
+    for (const b of soft) b.beam.depth = step(b.beam.depth + 0.05, pace);
     if (soft.length) more = true;
     if (soft.length < d.beams.length / 6) for (const c of d.columns) {
       if (c.parts[0]!.shape !== 'rect' || (c.w >= 0.75 && c.d >= 0.6)) continue;
-      if (c.d >= 0.6 || (c.w < 0.75 && c.w <= c.d + 0.101)) c.w = step(c.w + 0.05, 0.05);
-      else c.d = step(c.d + 0.05, 0.05);
+      if (c.d >= 0.6 || (c.w < 0.75 && c.w <= c.d + 0.101)) c.w = step(c.w + 0.05, pace);
+      else c.d = step(c.d + 0.05, pace);
       resize(ctx, c);
       more = true;
     }
@@ -230,8 +235,8 @@ function grow(ctx: HouseContext, d: Draft): boolean {
       const big = worst.use > 1.5 ? 0.1 : 0.05;
       const { mx, my } = worst.worst;
       // Longer along the way it bends most. Never slimmer than half as wide as long.
-      if ((mx >= my && c.w < 2.2 * c.d) || c.d >= 0.6) c.w = step(c.w + big, 0.05);
-      else c.d = step(c.d + big, 0.05);
+      if ((mx >= my && c.w < 2.2 * c.d) || c.d >= 0.6) c.w = step(c.w + big, pace);
+      else c.d = step(c.d + big, pace);
     }
     resize(ctx, c);
     more = true;

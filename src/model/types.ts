@@ -523,6 +523,8 @@ export interface StructureSettings {
   maxSpan: number;
   /** Smallest side of a column, m. */
   columnMin: number;
+  /** Sizes of beams and columns go up in steps of 10 cm (few sizes, few moulds; also when left out) or of 5 cm (least concrete). */
+  sizes?: 'few' | 'exact';
   /** Outline of the walls and slabs when the structure was last set out. */
   setOutFor?: string;
 }

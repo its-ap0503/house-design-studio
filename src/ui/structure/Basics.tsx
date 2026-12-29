@@ -36,6 +36,7 @@ export function Basics() {
         <SelectRow label="Bars" tip="Strength of the reinforcing bars" value={String(s.steel)} options={withOwn(g.steel, s.steel, 'MPa')} onChange={(v) => put('Change bars', (q) => { q.steel = Number(v); })} />
         <LengthRow label="Longest beam" tip="Columns are placed so that beams get no longer than about this" value={s.maxSpan} min={3} max={9} step={0.25} onChange={(v) => put('Change longest beam', (q) => { q.maxSpan = v; }, 'span')} />
         <LengthRow label="Column, at least" mm value={s.columnMin} min={0.2} max={0.8} step={0.05} onChange={(v) => put('Change least column', (q) => { q.columnMin = v; }, 'colmin')} />
+        {s.system === 'rcc-frame' && <SelectRow label="Sizes" tip="Few sizes need fewer moulds and leave less to mix up on site, for about 2 % more concrete" value={s.sizes ?? 'few'} options={[['few', 'Few, quick to build'], ['exact', 'Exact, least concrete']]} onChange={(v) => put('Change sizes', (q) => { q.sizes = v; })} />}
         <Toggle label="Safe to bend in earthquakes" tip="Closer ties and strong columns, so that the frame bends and does not break" value={s.ductile} onChange={(v) => put('Change earthquake detailing', (q) => { q.ductile = v; })} />
       </Section>
       <Section title="Place" id="s-place">
