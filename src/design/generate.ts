@@ -71,8 +71,6 @@ export function furnishHouse(h: Shell): void {
   for (const b of h.balconies) put(furnishSlab(p, b.slab, 'balcony', { ...base, seed: `${spec.seed}-${b.slab.id}` }));
 }
 
-const LABEL: Partial<Record<RoomType, string>> = { bath: 'Master bath', master: 'Master bedroom' };
-
 /** Saved views: the house from outside and its best rooms. */
 export function designCameras(p: Project): CameraView[] {
   const out: CameraView[] = [];
@@ -85,7 +83,7 @@ export function designCameras(p: Project): CameraView[] {
   add('Front', houseCamera(p, 'front'));
   add('Garden side', houseCamera(p, 'back'));
   add('From above', houseCamera(p, 'above'));
-  for (const r of showRooms(p).slice(0, 10)) add(LABEL[(p.entities[r.id] as { roomType?: RoomType }).roomType ?? 'other'] ?? r.name, roomCamera(p, r.levelId, r.id), r.levelId);
+  for (const r of showRooms(p).slice(0, 10)) add(r.name, roomCamera(p, r.levelId, r.id), r.levelId);
   return out;
 }
 

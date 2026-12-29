@@ -80,7 +80,7 @@ export function roomCamera(p: Project, levelId: Id, roomId: Id): Pick<CameraView
 
 const ORDER: RoomType[] = ['living', 'family', 'dining', 'kitchen', 'master', 'bedroom', 'kids', 'guest', 'study', 'library', 'theatre', 'bath', 'foyer', 'pooja', 'courtyard', 'terrace'];
 
-/** Rooms worth a picture, the most telling first. */
+/** Rooms worth a picture, the most telling first. A second bath is called Bath 2 here, as lists of views need to tell them apart. */
 export function showRooms(p: Project): { levelId: Id; id: Id; name: string }[] {
   const out: { levelId: Id; id: Id; name: string; rank: number; area: number }[] = [];
   for (const l of p.levels) for (const g of levelGeom(p, l.id).rooms) {
@@ -88,7 +88,14 @@ export function showRooms(p: Project): { levelId: Id; id: Id; name: string }[] {
     const k = ORDER.indexOf(g.room.roomType);
     if (k >= 0) out.push({ levelId: l.id, id: g.room.id, name: g.room.name, rank: k, area: g.area });
   }
-  return out.sort((a, b) => a.rank - b.rank || b.area - a.area).map(({ levelId, id, name }) => ({ levelId, id, name }));
+  const names = new Set<string>();
+  const own = (name: string): string => {
+    let s = name;
+    for (let n = 2; names.has(s); n++) s = `${name} ${n}`;
+    names.add(s);
+    return s;
+  };
+  return out.sort((a, b) => a.rank - b.rank || b.area - a.area).map(({ levelId, id, name }) => ({ levelId, id, name: own(name) }));
 }
 
 /** Points around the house that have to be in the picture: the outline of every floor, and the top of the roof. */

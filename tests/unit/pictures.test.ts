@@ -136,6 +136,13 @@ describe('views for pictures', () => {
     }
   });
 
+  it('calls every view after its own room, and no two alike', () => {
+    const names = house.cameras.map((c) => c.name);
+    expect(new Set(names).size).toBe(names.length);
+    const rooms = Object.values(house.entities).flatMap((e) => (e.kind === 'room' ? [e.name] : []));
+    for (const c of house.cameras) if (c.levelId) expect(rooms, c.name).toContain(c.name.replace(/ \d+$/, '').replace(/^Bedroom$/, c.name));
+  });
+
   it('stands inside the room for a picture all round', () => {
     for (const r of showRooms(house)) {
       const v = roundCamera(house, r.levelId, r.id)!;
