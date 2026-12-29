@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeLevel } from '@/geometry/level';
+import { computeLevel, openPlan } from '@/geometry/level';
 import { regionArea } from '@/geometry/polygon';
 import type { Level, Opening, Room, Vec2, Wall } from '@/model/types';
 
@@ -50,6 +50,14 @@ describe('room detection', () => {
     const g = computeLevel(level, 2.85, [...box(0, 0, 8, 4), wall(4, 0, 4, 4, 0.1, { role: 'divider' })], none, []);
     expect(g.rooms).toHaveLength(2);
     expect(g.groups.flatMap((x) => x.faces).some((f) => Math.abs(f.p0.x - 4) < 0.1 && Math.abs(f.p1.x - 4) < 0.1)).toBe(false);
+  });
+
+  it('knows which rooms are open to each other', () => {
+    const line = { role: 'divider' } as const;
+    const walls = [...box(0, 0, 12, 4), wall(3, 0, 3, 4, 0.1, line), wall(6, 0, 6, 4, 0.1, line), wall(9, 0, 9, 4, 0.1)];
+    const g = computeLevel(level, 2.85, walls, none, [room('hall', { x: 1, y: 2 }), room('dining', { x: 4, y: 2 }), room('kitchen', { x: 7, y: 2 }), room('bath', { x: 10, y: 2 })]);
+    expect([...openPlan(g, 'hall')].sort()).toEqual(['dining', 'hall', 'kitchen']);
+    expect([...openPlan(g, 'bath')]).toEqual(['bath']);
   });
 
   it('handles walls that meet at an angle', () => {

@@ -6,7 +6,7 @@ import type { Sky } from '@/render/sky';
 import type { Tracer } from '@/render/tracer';
 import type { RoomLight } from './materials';
 
-interface Grid {
+export interface Grid {
   room: string;
   zone: number;
   region: Region | null;

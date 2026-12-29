@@ -6,6 +6,7 @@ import type { MeshPart } from '@/build/mesh';
 import type { BuiltInstance, BuiltPart, Chunk, PartClass } from '@/build/parts';
 import { buildSite } from '@/build/site';
 import { material } from '@/catalog/materials';
+import { type LevelGeom, openPlan } from '@/geometry/level';
 import { bounds } from '@/geometry/polygon';
 import type { CameraView, Id, MaterialRef, Project, Vec3 } from '@/model/types';
 import { type Glow, glowOf } from '@/render/glow';
@@ -15,7 +16,7 @@ import type { Sky } from '@/render/sky';
 import { straighten } from '@/render/lens';
 import { type Grade, LOOKS, WARM, autoExposure, autoLook } from '@/render/tonemap';
 import { type Frame, Tracer } from '@/render/tracer';
-import { bakeGrids, bakeReflection, blurred, lightGrids, reflections, skyTexture } from './light';
+import { type Grid, bakeGrids, bakeReflection, blurred, lightGrids, reflections, skyTexture } from './light';
 import { MaterialShop, type RoomLight } from './materials';
 import { finalPass, meterPass, occlusionPass, runPass } from './passes';
 import { skyPicture, textureFor } from './textures';
@@ -136,6 +137,11 @@ export class LiveView {
   private turn = 0;
   private sceneStale = true;
   private lightStale = true;
+  /** Rooms that have yet to get their reflections in the light there is. */
+  private dull: Grid[] = [];
+  /** The light that reflections were last worked out in, and what those of the outdoors show. */
+  private lit = '';
+  private outdoors = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private photo: THREE.DataTexture | null = null;
   private photoMix = 0;
@@ -453,7 +459,7 @@ export class LiveView {
 
   /** Whether the light and the brightness of the view are worked out. */
   get settled(): boolean {
-    return !this.lightStale && this.wanted !== null;
+    return !this.lightStale && (this.software || !this.dull.length) && this.wanted !== null;
   }
 
   /** Whether the sky that was asked for last is there. */
@@ -482,10 +488,15 @@ export class LiveView {
   private mirror(): void {
     if (!this.skyMap) return;
     const was = this.skyEnv;
+    const old = this.materials.roomLight('');
     const drawn = [...this.groups.values()].flatMap((g) => g.drawn);
+    // Furniture changes nothing out there.
+    const shown = [this.skyMap.id, Boolean(old?.volume), ...drawn.filter((d) => d.cls !== 'item').map((d) => d.mesh.id)].join();
+    if (shown === this.outdoors) return;
+    this.outdoors = shown;
     const around = drawn.filter((d) => d.cls === 'context' || d.cls === 'site');
     if (this.project && around.length) {
-      const shown = drawn.map((d) => d.mesh.visible);
+      const visible = drawn.map((d) => d.mesh.visible);
       for (const d of drawn) d.mesh.visible = false;
       for (const d of around) d.mesh.visible = true;
       const plot = bounds(this.project.site.boundary);
@@ -500,11 +511,10 @@ export class LiveView {
       eye.update(this.renderer, this.scene);
       this.renderer.autoClear = false;
       shadowMap.needsUpdate = due;
-      drawn.forEach((d, i) => { d.mesh.visible = shown[i]!; });
+      drawn.forEach((d, i) => { d.mesh.visible = visible[i]!; });
       this.skyEnv = blurred(this.pmrem.fromCubemap(target.texture));
       target.dispose();
     } else this.skyEnv = reflections(this.pmrem, this.skyMap);
-    const old = this.materials.roomLight('');
     this.materials.setLight(new Map([['', { volume: old?.volume ?? null, min: old?.min ?? new THREE.Vector3(), size: old?.size ?? new THREE.Vector3(1, 1, 1), dims: old?.dims ?? new THREE.Vector3(1, 1, 1), env: this.skyEnv, box: null, eye: new THREE.Vector3(), lent: old?.lent }]]));
     was?.dispose();
   }
@@ -612,11 +622,17 @@ export class LiveView {
     return this.jumped + (this.reading ? PATIENCE.light : PATIENCE.sky) - performance.now();
   }
 
+  /** The room that the camera stands in, if it is in one. */
+  private around(): { geom: LevelGeom; room: string } | null {
+    const { x, y, z } = this.camera.position;
+    const geom = this.ctx?.geoms.find((g) => y > g.level.elevation && y < g.level.elevation + g.clearHeight);
+    const room = geom ? roomKeyAt(this.ctx!, geom.level.id, x, z) : '';
+    return geom && room ? { geom, room } : null;
+  }
+
   /** Whether the camera stands in a room, which is developed in a calmer way than the sunny outside. */
   private inRoom(): boolean {
-    const { x, y, z } = this.camera.position;
-    const l = this.ctx?.geoms.find((g) => y > g.level.elevation && y < g.level.elevation + g.clearHeight);
-    return !!l && roomKeyAt(this.ctx!, l.level.id, x, z) !== '';
+    return this.around() !== null;
   }
 
   private lookThrough(): void {
@@ -931,6 +947,19 @@ export class LiveView {
     this.onStatus(this.status);
   }
 
+  /**
+   * Rooms that get their reflections now. Without a graphics card one takes a third of a second in which nothing moves,
+   * so there only the room around the camera gets them, and those open to it that have none at all.
+   */
+  private due(): Grid[] {
+    if (!this.software) return this.dull;
+    const at = this.around();
+    if (!at) return [];
+    const near = openPlan(at.geom, at.room);
+    const here = (g: Grid): boolean => g.room === at.room;
+    return this.dull.filter((g) => here(g) || (near.has(g.room) && !this.materials.roomLight(g.room)?.env)).sort((a, b) => Number(here(b)) - Number(here(a)));
+  }
+
   private async work(turn: number): Promise<void> {
     const live = () => turn === this.turn && !this.paused;
     const tracer = await this.engine();
@@ -938,7 +967,6 @@ export class LiveView {
     const { ctx, project, chunks, sky } = this;
     const cut = this.cutIndex();
     const cutaway = cut < Infinity;
-    const start = { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z };
     if (this.sceneStale) {
       this.report('light');
       const packed = packScene(project, ctx, chunks, sky, { hide: cutaway ? LID : this.options.structure ? undefined : new Set<PartClass>(['structure']), topLevel: cutaway ? this.options.levelId : undefined, cutaway });
@@ -948,33 +976,35 @@ export class LiveView {
       if (!live()) return;
       this.sceneStale = false;
     }
+    const apply = (m: Map<string, RoomLight>): void => {
+      this.materials.setLight(m);
+      this.invalidate();
+    };
     if (this.lightStale) {
       this.report('light');
-      const level = [...ctx.levels].reverse().find((l) => l.elevation <= start.y + 0.1) ?? ctx.levels[0];
-      const here = level ? roomKeyAt(ctx, level.id, start.x, start.z) : '';
-      const grids = lightGrids(ctx, Math.min(cut, ctx.levels.length - 1), cutaway, here || null);
-      const apply = (m: Map<string, RoomLight>) => {
-        for (const [k, l] of m) if (l.env === null) l.env = k === '' ? this.skyEnv : (this.materials.roomLight(k)?.env ?? null);
-        this.materials.setLight(m);
-        this.invalidate();
-      };
+      const grids = lightGrids(ctx, Math.min(cut, ctx.levels.length - 1), cutaway, this.around()?.room ?? null);
+      this.dull = cutaway ? [] : grids.filter((g) => g.box);
+      // Reflections stay until there are new ones, but none of another hour, or of the closed house in a view from above. At night they would glow.
+      const lit = `${this.skyShown}|${project.settings.lamps}|${cutaway}`;
+      const soon = new Set(this.due().map((g) => g.room));
       // A quick rough answer for everything, then a careful one.
       for (const rays of [24, this.software ? 128 : 320]) {
         const m = await bakeGrids(tracer, grids, rays);
         if (!m || !live()) return;
+        for (const [k, l] of m) l.env = k === '' ? this.skyEnv : lit === this.lit || soon.has(k) ? (this.materials.roomLight(k)?.env ?? null) : null;
         apply(m);
       }
+      this.lit = lit;
       this.mirror();
-      if (!cutaway) {
-        for (const g of grids) {
-          if (!g.box) continue;
-          const env = await bakeReflection(tracer, g, this.pmrem, this.software ? 6 : 24);
-          if (!env || !live()) return;
-          const l = this.materials.roomLight(g.room);
-          if (l) apply(new Map([[g.room, { ...l, env }]]));
-        }
-      }
       this.lightStale = false;
+    }
+    for (const g of this.due()) {
+      this.report('light');
+      const env = await bakeReflection(tracer, g, this.pmrem, this.software ? 6 : 24);
+      if (!env || !live()) return;
+      const l = this.materials.roomLight(g.room);
+      if (l) apply(new Map([[g.room, { ...l, env }]]));
+      this.dull = this.dull.filter((q) => q !== g);
     }
     if (!this.options.refine) return this.report('idle');
     await this.takePhoto(tracer, live);

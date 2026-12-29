@@ -52,6 +52,8 @@ A part takes the light of the room in `space` (`'outside'` for the open air). A 
 is indoors. `tests/unit/facing.test.ts` checks this. `roomKeyAt` with a height knows that a tank on the roof is above every room.
 When only the hour changes, `Tracer.relight` and `GpuTracer.relight` exchange sun and sky and keep the house, which saves films about a second a frame.
 In `materials.ts` textures, light grids and room boxes are switched by uniforms (`textured`, `gridded`, `boxed`). As defines they made 48 shaders for a house instead of 26, in the middle of the work.
+What shines in a room mirrors a picture of its surroundings (`bakeReflection`). Without a graphics card one takes a third of a second in which nothing moves, so there only the room around the camera gets
+its own after a change (`due`), and once those open to it (`openPlan`). None is kept from another hour or, in the view from above, from the closed house: at night they would glow.
 Outdoors, glass and metal mirror land, road and neighbours (`mirror` in `live.ts`). Scenery farther away than `SUN_REACH` (80 m) does not hide the sun, in all three renderers.
 
 ## Pictures

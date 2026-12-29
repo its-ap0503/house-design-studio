@@ -379,6 +379,19 @@ export function levelGeom(project: Project, levelId: Id): LevelGeom {
   return value;
 }
 
+/** A room and those open to it, where no more than a line on the floor lies between them. */
+export function openPlan(g: LevelGeom, room: Id): Set<Id> {
+  const lines = [...g.walls.values()].filter((w) => w.wall.role === 'divider').map((w) => {
+    const n = Math.ceil(w.length * 2);
+    const beside = Array.from({ length: n * 2 }, (_, i) => mad(mad(w.wall.a, w.dir, (w.length * ((i % n) + 0.5)) / n), w.normal, i < n ? 0.05 : -0.05));
+    return g.rooms.filter((r) => beside.some((p) => pointInRegion(p, r.region))).map((r) => r.id);
+  });
+  const out = new Set([room]);
+  // The set grows while it is gone through, so rooms further on are found as well.
+  for (const r of out) for (const line of lines) if (line.includes(r)) for (const q of line) out.add(q);
+  return out;
+}
+
 /** Overall box around everything built on a level. */
 export function levelBounds(g: LevelGeom) {
   const pts = g.footprint.flatMap((r) => r.outer);
