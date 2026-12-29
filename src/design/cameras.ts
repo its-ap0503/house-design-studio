@@ -111,6 +111,8 @@ function hull(p: Project): Vec3[] {
     for (const r of foot) for (const q of r.outer) out.push([q.x, i ? l.elevation : 0, -q.y], [q.x, top, -q.y]);
     for (const q of pitched) for (const plane of q.planes) for (const c of plane.points) out.push([c.x, c.h + q.thickness, -c.y]);
   });
+  // Before anything is built the plot itself is what there is to see.
+  if (!out.length) for (const q of p.site.boundary) out.push([q.x, 0, -q.y], [q.x, 3, -q.y]);
   if (!out.length) for (const x of [0, 10]) for (const z of [0, -10]) out.push([x, 0, z], [x, 3, z]);
   return out;
 }
@@ -138,7 +140,7 @@ export function houseCamera(p: Project, side: HouseSide = 'corner', aspect = 1.6
   const out = fromAngle(rad(road));
   const kerb = Math.max(...p.site.boundary.map((q) => dot(sub(q, c), out)), 6) + p.site.roadWidth + 3;
   const ideal = Math.max((w * 0.6) / (Math.tan(rad(19)) * aspect), (top * 0.8) / Math.tan(rad(17))) + deep / 2;
-  const away = street ? Math.min(ideal, kerb / Math.cos(rad(turn))) : Math.min(ideal, 46);
+  const away = street ? Math.min(ideal, kerb / Math.cos(rad(turn))) : Math.min(ideal, high ? 75 : 46);
   const at = mad(c, d, side === 'above' ? away * 0.78 : away);
   // The other sides are seen from above the neighbours' roofs.
   const up = side === 'above' ? away * 0.92 : street ? 2 + top * 0.2 : top * 0.55 + away * 0.42;

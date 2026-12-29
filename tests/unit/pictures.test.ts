@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import designs from '@/data/designs.json';
-import { floorCamera, roundCamera, showRooms } from '@/design/cameras';
+import { floorCamera, houseCamera, roundCamera, showRooms } from '@/design/cameras';
 import { makeDesign } from '@/design/generate';
 import { levelGeom } from '@/geometry/level';
 import { pointInRegion } from '@/geometry/polygon';
@@ -123,6 +123,20 @@ describe('views for pictures', () => {
       expect([...f!.position, ...f!.target, f!.fov].every(Number.isFinite), e.key).toBe(true);
     }
     expect(framingOf(house, 'room:gone', 1.5, false)).toBeNull();
+  });
+
+  it('shows the whole plot before anything is built, and later the whole house', () => {
+    const empty = { ...house, entities: {} };
+    for (const aspect of [0.5, 16 / 9]) {
+      const v = houseCamera(empty, 'corner', aspect, aspect < 1);
+      for (const q of empty.site.boundary) {
+        const p = project(v, [q.x, 0, -q.y], aspect);
+        expect(p.ahead).toBeGreaterThan(0);
+        expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(1);
+      }
+      const h = houseCamera(house, 'corner', aspect, aspect < 1);
+      for (const r of levelGeom(house, house.levels[0]!.id).footprint) for (const q of r.outer) expect(Math.abs(project(h, [q.x, 0, -q.y], aspect).x)).toBeLessThan(1);
+    }
   });
 
   it('fits a whole floor into the picture, whatever its shape', () => {
