@@ -29,7 +29,7 @@ const must = (ok, what) => {
 
 async function start(...more) {
   const flags = [`--user-data-dir=${user}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])];
-  const app = await _electron.launch({ ...(exe ? { executablePath: exe } : {}), args: [...(exe ? [] : ['.']), ...flags, ...more], timeout: 90_000 });
+  const app = await _electron.launch({ ...(exe ? { executablePath: exe } : {}), args: [...(exe ? [] : ['.']), ...flags, ...more], env: { ...process.env, HDS_USER_DATA: user }, timeout: 90_000 });
   const page = await app.firstWindow({ timeout: 90_000 });
   page.on('pageerror', (e) => must(false, `error in the page: ${(e.stack ?? e.message).slice(0, 900)}`));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && must(false, `error on the console: ${m.text().slice(0, 400)}`));
