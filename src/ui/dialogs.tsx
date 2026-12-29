@@ -242,6 +242,7 @@ function About() {
       </div>
       <p className="note">Everything runs on this computer. Designs are kept in the files you save and are never sent anywhere.</p>
       <p className="note" style={{ marginTop: 8 }}>Structural sizes, costs and code checks are estimates for early design. A licensed engineer has to confirm them before building.</p>
+      <p className="note" style={{ marginTop: 8 }}>Open source under the Apache License 2.0, without any warranty.</p>
       <p className="note" style={{ marginTop: 8 }}>Built with open source software, including Electron, React, three.js, Intel Open Image Denoise and IBM Plex. <button type="button" className="link" onClick={() => void fetch('licences.txt').then((r) => r.text()).then(setLicences)}>Read their licences</button></p>
     </Dialog>
   );

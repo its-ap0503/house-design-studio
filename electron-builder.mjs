@@ -23,6 +23,8 @@ export default {
     { from: `${denoiser}/doc`, to: 'oidn/doc', filter: ['LICENSE.txt', 'third-party*.txt'] },
     ...(runtime ? [{ from: dirname(runtime), to: 'oidn/bin', filter: ['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'] }] : []),
   ],
+  // Beside the app, next to the licences of Electron and Chromium.
+  extraFiles: [{ from: 'LICENSE', to: 'LICENSE.txt' }, { from: 'NOTICE', to: 'NOTICE.txt' }],
   asar: true,
   npmRebuild: false,
   compression: 'normal',

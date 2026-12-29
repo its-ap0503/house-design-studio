@@ -4,8 +4,9 @@
   "version": "1.2.0",
   "description": "Design whole houses: interiors, exteriors, structure, blueprints and photoreal renders.",
   "author": "Alok Pandey",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "private": true,
+  "homepage": "https://github.com/its-ap0503/house-design-studio",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {

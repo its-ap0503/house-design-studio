@@ -14,6 +14,7 @@ INLINE u32 rev32(u32 x) {
   x = ((x & 0xccccccccu) >> 2) | ((x & 0x33333333u) << 2);
   return ((x & 0xaaaaaaaau) >> 1) | ((x & 0x55555555u) << 1);
 }
+/* Hash of Laine and Karras (2011), used for Owen scrambling as Burley describes (2020). */
 INLINE u32 lk_perm(u32 x, u32 seed) {
   x += seed;
   x ^= x * 0x6c50b47cu;
