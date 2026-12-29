@@ -168,8 +168,8 @@ try {
   }
   await page.getByRole('button', { name: 'Make film', exact: true }).click();
   await until('a film is made and kept', () => kept('.mp4'), 180);
-  await page.waitForTimeout(2500);
-  must(await page.evaluate(() => { const v = document.querySelector('video'); return Boolean(v && v.duration > 1 && v.videoWidth === 320 && !v.error); }), 'the film plays');
+  // Without a graphics card the player takes its time.
+  await until('the film plays', () => page.evaluate(() => { const v = document.querySelector('video'); return Boolean(v && v.duration > 1 && v.videoWidth === 320 && !v.error); }), 30);
   await shot('film');
   // The film belongs to the design, so closing would ask about saving it.
   await page.keyboard.press('Control+s');
