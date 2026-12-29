@@ -68,11 +68,18 @@ await inPage(async (page, check) => {
       for (let i = 0; made.rooms < was + all - 2 && i < 1000; i++) await wait(2);
       view.moved();
     });
+    /** How far the brightness of the view is from what its last picture needs, once nothing moves any more. */
+    const wrong = async () => {
+      do await wait(200); while (view.reading || view.raf);
+      return Math.abs(view.exposure - (await view.brightness()));
+    };
     const day = mirrored();
     await during(() => store.edit('Night', (p) => { p.settings.sun.hour = 22; }));
     const old = [...mirrored()].filter((e) => day.has(e)).length;
+    const off = [await wrong()];
     await during(() => store.setView({ mode: 'floor' }));
-    return { jumps, work, old, closed: mirrored().size, software: view.software, card: view.gpuName };
+    off.push(await wrong());
+    return { jumps, work, old, off, closed: mirrored().size, software: view.software, card: view.gpuName };
   });
   console.log(`       drawn by ${got.card}`);
   for (const [i, j] of got.jumps.entries()) {
@@ -88,4 +95,5 @@ await inPage(async (page, check) => {
   if (!got.software) check('somebody who moves does not make the light start over', disturbed.rooms <= all + 1, `${disturbed.rooms} pictures for ${all} rooms`);
   check('no room mirrors the day at night', got.old === 0, `${got.old} do`);
   check('no room seen from above mirrors its ceiling', got.closed === 0, `${got.closed} do`);
+  check('the brightness follows new light', Math.max(...got.off) < 0.25, `${got.off.map((x) => x.toFixed(2)).join(' and ')} stops off, at night and from above`);
 }, soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []);

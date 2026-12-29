@@ -123,6 +123,8 @@ export class LiveView {
   protected indoors = 0;
   protected wanted: number | null = null;
   private metered = 0;
+  /** Whether the light has changed since the brightness was measured. */
+  private relit = false;
   private jumped = performance.now();
   private patience: ReturnType<typeof setTimeout> | undefined;
   private dirty = true;
@@ -726,14 +728,17 @@ export class LiveView {
   protected measure(): void {
     this.metered++;
     // Without its sky the house is almost dark, which would make the next moments far too bright.
-    if (!this.skyThere || this.reading || (this.wanted !== null && this.metered % 6 && !this.photoOn)) return;
+    if (!this.skyThere || this.reading || (this.wanted !== null && this.metered % 6 && !this.photoOn && !this.relit)) return;
     this.reading = true;
+    this.relit = false;
     const { jumped } = this;
     void this.brightness().then(
       (ev) => {
         this.reading = false;
         // What was measured before a jump says nothing about the view after it.
         if (jumped !== this.jumped) return this.invalidate();
+        // A view at rest is drawn only once in new light, perhaps while the light before it was being measured.
+        if (this.relit) this.invalidate();
         if (!Number.isFinite(ev)) return this.unmeasured();
         const first = this.wanted === null;
         this.wanted = ev;
@@ -978,6 +983,7 @@ export class LiveView {
     }
     const apply = (m: Map<string, RoomLight>): void => {
       this.materials.setLight(m);
+      this.relit = true;
       this.invalidate();
     };
     if (this.lightStale) {
