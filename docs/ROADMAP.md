@@ -39,7 +39,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
   open source parts (`npm run licences`, shown under About).
 - Installer and portable version (`npm run dist`, `electron-builder.mjs`): for one person, no administrator needed, opens `.house` files, denoiser included, not signed. The app cannot look up
   any name on the internet. `tests/e2e/app.mjs` uses the real app from start to end.
-- WebGPU version of the path tracer. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
+- WebGPU version of the path tracer; where Windows only imitates a card (`imitated`) the processor works instead. Compared with the processor on a software card only; not tried on the RTX 4050 yet.
 - Design library drawn anew on 28 December: every home has a living room, no cramped bedrooms, doors wide enough for a bed, large halls with more than one use. The app's own report finds
   nothing wrong with them but a little sun in some: rooms as large as the code asks, light kitchens, quiet theatres, safe windows, walls and roofs that keep the heat out.
 

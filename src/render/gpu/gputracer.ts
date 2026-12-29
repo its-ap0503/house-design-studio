@@ -1,5 +1,6 @@
 import { type FrameOptions, packCamera } from '../pack';
 import type { Band, BuiltScene, Frame, View } from '../tracer';
+import { imitated } from './imitated';
 import kernel from './kernel.wgsl?raw';
 
 /** Pixels of a batch are worked on in squares of this size. */
@@ -38,7 +39,7 @@ export class GpuTracer {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
     const { info, limits } = adapter;
-    if (!software && (info.isFallbackAdapter || /swiftshader|llvmpipe|basic render/i.test(`${info.vendor} ${info.architecture} ${info.description}`))) return null;
+    if (!software && (info.isFallbackAdapter || imitated(`${info.vendor} ${info.architecture} ${info.description}`))) return null;
     if (limits.maxStorageBuffersPerShaderStage < 7) return null;
     const device = await adapter.requestDevice({ requiredLimits: { maxBufferSize: limits.maxBufferSize, maxStorageBufferBindingSize: limits.maxStorageBufferBindingSize } });
     const module = device.createShaderModule({ code: kernel, label: 'path tracer' });

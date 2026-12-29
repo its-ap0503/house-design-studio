@@ -7,6 +7,7 @@ import { MeshBuilder } from '@/build/mesh';
 import { type Region, bounds, pointInRegion } from '@/geometry/polygon';
 import { dist, dot, fromAngle, mad, norm, perp, rad, sub } from '@/geometry/vec';
 import type { Beam, Column, Footing, Id, Vec2 } from '@/model/types';
+import { imitated } from '@/render/gpu/imitated';
 import type { StructureResult } from '@/structure/analyse';
 import type { Bend } from '@/structure/bends';
 import { type PackedBars, floorHeights, halfSupport } from '@/structure/rebar';
@@ -168,7 +169,7 @@ export class FrameView implements Viewer {
     const r = this.renderer;
     const gl = r.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    this.software = /swiftshader|llvmpipe|basic render|software/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)));
+    this.software = imitated(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)));
     r.shadowMap.enabled = !this.software;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.shadowMap.autoUpdate = false;

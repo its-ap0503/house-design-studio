@@ -6,6 +6,7 @@ import { levelGeom } from '@/geometry/level';
 import { pointInRegion } from '@/geometry/polygon';
 import type { FilmMove, FilmScene } from '@/model/types';
 import { Script, between, dayLong, keysOf, lightOf, poseAt, roomToMove, tour } from '@/render/film';
+import { imitated } from '@/render/gpu/imitated';
 import { type Packet, writeMp4 } from '@/render/mp4';
 import { sunHours } from '@/render/sky';
 import { cardName } from '@/view3d/filmview';
@@ -112,6 +113,10 @@ describe('name of the graphics card', () => {
     expect(cardName('ANGLE (NVIDIA, NVIDIA GeForce RTX 4050 Laptop GPU (0x000028E1) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('NVIDIA GeForce RTX 4050 Laptop GPU');
     expect(cardName('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('Intel Iris Xe Graphics');
     expect(cardName('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)')).toBe('Processor');
+    // What Windows says on a PC without a card: once for the 3D view, once for tracing pictures.
+    expect(cardName('ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('Processor');
+    expect(imitated('microsoft warp ')).toBe(true);
+    expect(imitated('nvidia lovelace ')).toBe(false);
     expect(cardName('AMD Radeon RX 6600')).toBe('AMD Radeon RX 6600');
   });
 });

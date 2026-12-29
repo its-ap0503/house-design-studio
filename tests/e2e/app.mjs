@@ -156,6 +156,8 @@ try {
   await until('a photo is made and kept', () => kept('.png'), 120);
   await page.waitForTimeout(1500);
   await shot('photo');
+  // Windows imitates a card where there is none, which is far slower than the app's own work on the processor.
+  if (gpu.software) must((await page.locator('body').innerText()).includes('Processor, '), 'the photo is made on the processor where there is no card');
 
   await page.getByText('Film', { exact: true }).first().click();
   await page.waitForTimeout(1500);

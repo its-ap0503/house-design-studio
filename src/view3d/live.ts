@@ -8,6 +8,7 @@ import { buildSite } from '@/build/site';
 import { material } from '@/catalog/materials';
 import type { CameraView, Id, MaterialRef, Project, Vec3 } from '@/model/types';
 import { type Glow, glowOf } from '@/render/glow';
+import { imitated } from '@/render/gpu/imitated';
 import { LID, packScene, roomKeyAt, zonesOf } from '@/render/pack';
 import type { Sky } from '@/render/sky';
 import { straighten } from '@/render/lens';
@@ -161,7 +162,7 @@ export class LiveView {
     const gl = r.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpuName = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    this.software = /swiftshader|llvmpipe|basic render|software/i.test(this.gpuName);
+    this.software = imitated(this.gpuName);
     this.materials.anisotropy = this.software ? 1 : Math.min(8, r.capabilities.getMaxAnisotropy());
     if (this.software) this.materials.size = 256;
     this.materials.onChange = () => this.invalidate();

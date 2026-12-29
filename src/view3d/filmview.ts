@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PartClass } from '@/build/parts';
 import type { Id, Project } from '@/model/types';
+import { imitated } from '@/render/gpu/imitated';
 import type { Shot } from '@/render/lens';
 import { packScene, roomKeyAt } from '@/render/pack';
 import type { Sky, SkyOptions } from '@/render/sky';
@@ -12,7 +13,7 @@ import { passingSky, textureFor } from './textures';
 
 /** Name of a graphics card as people know it, out of what its driver says. */
 export function cardName(said: string): string {
-  if (/swiftshader|llvmpipe|basic render|software/i.test(said)) return 'Processor';
+  if (imitated(said)) return 'Processor';
   const inner = /^ANGLE \([^,]+, (.+), [^,]+\)$/.exec(said)?.[1] ?? said;
   return inner.replace(/\s*\(0x[0-9a-f]+\).*$/i, '').replace(/ (Direct3D|OpenGL|Vulkan).*$/i, '').replace(/\((R|TM)\)/gi, '').replace(/\s+/g, ' ').trim();
 }

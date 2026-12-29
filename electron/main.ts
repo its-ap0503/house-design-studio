@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { basename, extname, join, normalize, sep } from 'node:path';
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, net, protocol, screen, session, shell } from 'electron';
 import { pathToFileURL } from 'node:url';
+import { imitated } from '../src/render/gpu/imitated';
 import type { DenoiseInput, FileKind, GpuInfo, OpenedFile, RecoveryFile } from './api';
 import { denoise, stopDenoisers } from './denoise';
 
@@ -296,7 +297,7 @@ function handlers(): void {
     const status = app.getGPUFeatureStatus() as unknown as Record<string, string>;
     const info = (await app.getGPUInfo('complete').catch(() => null)) as { gpuDevice?: { active: boolean; deviceString?: string }[]; auxAttributes?: { glRenderer?: string } } | null;
     const name = info?.gpuDevice?.find((d) => d.active)?.deviceString || info?.auxAttributes?.glRenderer || '';
-    return { name, software: /swiftshader|basic render|llvmpipe/i.test(info?.auxAttributes?.glRenderer ?? name), webgpu: (status.webgpu ?? '').startsWith('enabled') };
+    return { name, software: imitated(info?.auxAttributes?.glRenderer ?? name), webgpu: (status.webgpu ?? '').startsWith('enabled') };
   });
   ipcMain.handle('render:denoise', (_e, input: DenoiseInput) => denoise(input));
 
