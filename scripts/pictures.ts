@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { HouseBuilder } from '@/build/house';
 import { buildItem } from '@/build/items';
+import type { PartClass } from '@/build/parts';
 import { buildSite } from '@/build/site';
 import { itemDef } from '@/catalog/items';
 import { defaultItem } from '@/catalog/items';
@@ -38,8 +39,8 @@ const orbit = (target: Vec3, turn: number, climb: number, far: number): Vec3 => 
   return [target[0] + Math.sin(a) * Math.cos(b) * far, target[1] + Math.sin(b) * far, target[2] + Math.cos(a) * Math.cos(b) * far];
 };
 
-/** The view along a direction that has every point of the furniture in a square picture, in the middle and with a little air round it. */
-function fit(project: Project, turn: number, climb: number, fov: number): Pick<CameraView, 'position' | 'target' | 'fov'> {
+/** The view along a direction that has every point of the parts named in a square picture, in the middle and with a little air round it. */
+function fit(project: Project, turn: number, climb: number, fov: number, of: PartClass[]): Pick<CameraView, 'position' | 'target' | 'fov'> {
   const [bx, by, bz] = orbit([0, 0, 0], turn, climb, 1);
   const flat = Math.hypot(bx, bz);
   const ahead: Vec3 = [-bx, -by, -bz];
@@ -60,8 +61,8 @@ function fit(project: Project, turn: number, climb: number, fov: number): Pick<C
     }
   };
   for (const c of new HouseBuilder(buildItem, buildSite).build(project).chunks) {
-    for (const p of c.parts) if (p.cls === 'item') for (let i = 0; i < p.mesh.positions.length; i += 3) add(p.mesh.positions[i]!, p.mesh.positions[i + 1]!, p.mesh.positions[i + 2]!);
-    for (const n of c.instances) if (n.cls === 'item') for (const { positions: v } of n.parts) for (let i = 0; i < v.length; i += 3) {
+    for (const p of c.parts) if (of.includes(p.cls)) for (let i = 0; i < p.mesh.positions.length; i += 3) add(p.mesh.positions[i]!, p.mesh.positions[i + 1]!, p.mesh.positions[i + 2]!);
+    for (const n of c.instances) if (of.includes(n.cls)) for (const { positions: v } of n.parts) for (let i = 0; i < v.length; i += 3) {
       const at = (r: number): number => n.matrix[r]! * v[i]! + n.matrix[4 + r]! * v[i + 1]! + n.matrix[8 + r]! * v[i + 2]! + n.matrix[12 + r]!;
       add(at(0), at(1), at(2));
     }
@@ -89,18 +90,20 @@ function item(key: string, file: string): void {
   draft.item('L0', v.type, { x: 0, y: d / 2 }, 0, base.size, { options: v.options, z, light: base.light });
   const flat = h < 0.12 && !wall;
   const [turn, climb] = high ? [28, 6] : wall ? [w > 1.6 ? 14 : 24, 8] : flat ? [24, 42] : def.size[2] > 1.7 ? [30, 15] : [32, 24];
-  cutout(project, fit(project, turn!, climb!, 24), file, { ...EVEN, backdrop: ['site', 'wall', 'slab', 'floor'], floating: high });
+  cutout(project, fit(project, turn!, climb!, 24, ['item']), file, { ...EVEN, backdrop: ['site', 'wall', 'slab', 'floor'], floating: high });
 }
 
 function opening(id: string, file: string): void {
   const s = OPENING_STYLES.find((x) => x.id === id)!;
   const { project, draft } = studio();
-  const wall = draft.wall('L0', { x: -9, y: 0 }, { x: 9, y: 0 }, 'exterior', { finishLeft: 'paint:#f1f0ee:matt', finishRight: 'paint:#f1f0ee:matt' });
-  draft.opening(wall, 9, s.type, s.id, s.width, s.height, s.sill, {});
-  const [w, h] = [s.width, s.height];
-  const target: Vec3 = [0, s.sill + h / 2, 0];
-  const far = (Math.max(h * 1.22, w * 1.16) / 2 / Math.tan((26 * Math.PI) / 360));
-  cutout(project, { position: orbit(target, 16, 4, far + 0.3), target, fov: 26 }, file, { ...EVEN, backdrop: ['site', 'wall', 'slab', 'floor'] });
+  // An opening without a frame is nothing by itself, so it comes with a piece of its wall.
+  const bare = s.type === 'void';
+  const half = bare ? s.width / 2 + 0.45 : 9;
+  const paint = bare ? 'paint:#d8cdbd:matt' : 'paint:#f1f0ee:matt';
+  const wall = draft.wall('L0', { x: -half, y: 0 }, { x: half, y: 0 }, 'exterior', { finishLeft: paint, finishRight: paint, ...(bare && { height: s.sill + s.height + 0.4 }) });
+  draft.opening(wall, half, s.type, s.id, s.width, s.height, s.sill, {});
+  const shown: PartClass[] = bare ? ['wall', 'cap', 'opening'] : ['opening'];
+  cutout(project, fit(project, bare ? 24 : 16, 4, 26, shown), file, { ...EVEN, backdrop: bare ? ['site', 'slab', 'floor'] : ['site', 'wall', 'slab', 'floor'], floating: bare });
 }
 
 function design(id: string, file: string): void {
