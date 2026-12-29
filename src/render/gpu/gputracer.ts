@@ -1,12 +1,21 @@
 import { type FrameOptions, packCamera } from '../pack';
 import type { Band, BuiltScene, BuiltSky, Frame, View } from '../tracer';
-import { imitated } from './imitated';
+import { adapterName, imitated } from './imitated';
 import kernel from './kernel.wgsl?raw';
 
 /** Pixels of a batch are worked on in squares of this size. */
 const GROUP = 8;
 /** Time one batch should take, ms. Windows restarts the driver after two seconds, and the window has to stay smooth. */
 const BATCH = 70;
+
+/** What the driver tells WebGL about the card, which has the name on the box. */
+function driverName(): string {
+  const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' });
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const said = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return said;
+}
 
 interface GpuFrame extends Frame {
   sumBuf: GPUBuffer;
@@ -49,7 +58,7 @@ export class GpuTracer {
       throw new Error(`Graphics kernel, line ${wrong[0]!.lineNum}: ${wrong[0]!.message}`);
     }
     const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
-    return new GpuTracer(device, pipeline, info.description || info.device || info.architecture || info.vendor || 'Graphics card');
+    return new GpuTracer(device, pipeline, adapterName(info, driverName()));
   }
 
   dispose(): void {

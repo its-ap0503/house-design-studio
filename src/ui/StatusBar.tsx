@@ -3,10 +3,9 @@ import { Cpu, Grid3x3, Magnet, Zap } from 'lucide-react';
 import { entityName } from '@/model/create';
 import { formatArea, formatLength } from '@/model/units';
 import { levelGeom } from '@/geometry/level';
+import { cardName } from '@/render/gpu/imitated';
 import { edit, setPlan, useStore } from '@/store/store';
 import { liveIfAny } from '@/view3d/live';
-
-const card = (name: string): string => /ANGLE \([^,]*, ([^,(]+?)(?: \(0x[^)]*\))?(?: Direct3D| OpenGL| Vulkan|,|\))/.exec(name)?.[1]?.trim() ?? name;
 
 export function StatusBar() {
   const hint = useStore((s) => s.hint);
@@ -29,7 +28,7 @@ export function StatusBar() {
       <button type="button" className="flat" aria-pressed={snap} data-tip="Snap to walls, corners and the grid" data-keys="Shift+S" onClick={() => setPlan({ snap: !snap })}><Magnet size={13} /> Snap</button>
       <button type="button" className="flat" aria-pressed={grid} data-tip="Grid on the plan" data-keys="G" onClick={() => setPlan({ grid: !grid })}><Grid3x3 size={13} /> Grid</button>
       <button type="button" className="flat" data-tip="Switch between metres and feet" onClick={() => edit('Change units', (p) => { p.settings.units = units === 'metric' ? 'imperial' : 'metric'; })}>{units === 'metric' ? 'Metres' : 'Feet and inches'}</button>
-      {live && <span data-tip={live.software ? 'No graphics card was found, so the processor draws the 3D view. Pictures come out the same, only slower.' : 'Graphics card that draws the 3D view'} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>{live.software ? <Cpu size={13} /> : <Zap size={13} />}{live.software ? 'Processor' : card(live.gpuName)}</span>}
+      {live && <span data-tip={live.software ? 'No graphics card was found, so the processor draws the 3D view. Pictures come out the same, only slower.' : 'Graphics card that draws the 3D view'} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>{live.software ? <Cpu size={13} /> : <Zap size={13} />}{live.software ? 'Processor' : cardName(live.gpuName)}</span>}
     </footer>
   );
 }

@@ -16,6 +16,7 @@ import { desktop, isDesktop } from '@/store/desktop';
 import { furnishRooms } from '@/store/actions';
 import { message, restore, save } from '@/store/files';
 import { type Theme, closeDialog, edit, getState, setPlan, setPrefs, setState, setTool, setView, toast, undo, useStore } from '@/store/store';
+import { cardName } from '@/render/gpu/imitated';
 import { liveIfAny } from '@/view3d/live';
 import { COMMANDS, type Command } from './commands';
 import { Guide } from './Guide';
@@ -177,7 +178,7 @@ function SettingsDialog() {
   useEffect(() => void desktop.gpu().then(setGpu), []);
   const live = liveIfAny();
   const software = live?.software ?? gpu?.software;
-  const name = gpu?.name || live?.gpuName || '';
+  const name = gpu?.name || cardName(live?.gpuName ?? '');
   return (
     <Dialog title="Settings" width={520} onClose={closeDialog} footer={<Button kind="primary" onClick={closeDialog}>Done</Button>}>
       <div className="plain-sections">

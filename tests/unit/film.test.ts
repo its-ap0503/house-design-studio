@@ -6,10 +6,8 @@ import { levelGeom } from '@/geometry/level';
 import { pointInRegion } from '@/geometry/polygon';
 import type { FilmMove, FilmScene } from '@/model/types';
 import { Script, between, dayLong, keysOf, lightOf, poseAt, roomToMove, tour } from '@/render/film';
-import { imitated } from '@/render/gpu/imitated';
 import { type Packet, writeMp4 } from '@/render/mp4';
 import { sunHours } from '@/render/sky';
-import { cardName } from '@/view3d/filmview';
 
 const house = makeDesign((designs as unknown as Parameters<typeof makeDesign>[0][]).find((d) => d.id === 'h024')!)!;
 const scene = (view: FilmScene['view'], over: Partial<FilmScene> = {}): FilmScene => ({ id: 's', name: 'Scene', view, move: 'slide', strength: 0.5, seconds: 4, ...over });
@@ -107,19 +105,6 @@ function boxes(b: Uint8Array, from = 0, to = b.length): { name: string; at: numb
   for (let o = from; o < to; o += v.getUint32(o)) out.push({ name: String.fromCharCode(...b.subarray(o + 4, o + 8)), at: o + 8, end: o + v.getUint32(o) });
   return out;
 }
-
-describe('name of the graphics card', () => {
-  it('leaves out what only drivers care about', () => {
-    expect(cardName('ANGLE (NVIDIA, NVIDIA GeForce RTX 4050 Laptop GPU (0x000028E1) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('NVIDIA GeForce RTX 4050 Laptop GPU');
-    expect(cardName('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('Intel Iris Xe Graphics');
-    expect(cardName('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)')).toBe('Processor');
-    // What Windows says on a PC without a card: once for the 3D view, once for tracing pictures.
-    expect(cardName('ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('Processor');
-    expect(imitated('microsoft warp ')).toBe(true);
-    expect(imitated('nvidia lovelace ')).toBe(false);
-    expect(cardName('AMD Radeon RX 6600')).toBe('AMD Radeon RX 6600');
-  });
-});
 
 describe('MP4 file', () => {
   const packets: Packet[] = [0, 2, 1, 3].map((at, i) => ({ at, key: i === 0, bytes: Uint8Array.from({ length: 10 + i }, () => 100 + i) }));
