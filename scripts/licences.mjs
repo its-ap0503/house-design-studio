@@ -1,6 +1,7 @@
 /*
  * Collects the licences of everything that is built into the app: `node scripts/licences.mjs`. Run it after adding a
- * package. Electron and the denoiser bring their own licence files, which the installer copies.
+ * package. Texts that a package leaves out are in scripts/licences. Electron and the denoiser bring their own licence
+ * files, which the installer copies.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +21,8 @@ function add(name, from) {
   const p = json(home);
   const files = readdirSync(home).filter((f) => /^(licen[cs]e|copying|notice)/i.test(f) && !/\.(js|ts)$/.test(f));
   const texts = files.map((f) => readFileSync(join(home, f), 'utf8').trim());
+  const own = `scripts/licences/${name.replace('@', '').replace('/', '-')}.txt`;
+  if (existsSync(own)) texts.splice(0, texts.length, readFileSync(own, 'utf8').trim());
   if (!texts.length) {
     const readme = readdirSync(home).find((f) => /^readme/i.test(f));
     const part = readme && readFileSync(join(home, readme), 'utf8').match(/#+\s*licen[cs]e[\s\S]*/i)?.[0];

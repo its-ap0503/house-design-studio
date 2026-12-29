@@ -1,0 +1,11 @@
+House Design Studio
+Copyright 2026 Alok Pandey
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software and fonts by others, each under its own licence.
+Their notices are in public/licences.txt, which the app shows under About.
+
+The random numbers of the path tracer use the hash of Samuli Laine and Tero Karras
+("Stratified sampling for stochastic transparency", 2011) in the way described by
+Brent Burley ("Practical hash-based Owen scrambling", 2020).

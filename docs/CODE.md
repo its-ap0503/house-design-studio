@@ -155,3 +155,4 @@ Outdoors, glass and metal mirror land, road and neighbours (`mirror` in `live.ts
 - Two materials with one id: the second silently won, and kitchens got roof tiles on the floor. `materials.ts` now throws.
 - Rounded furniture options must exist in the catalogue (`tests/unit/library.test.ts` checks them).
 - Vite keeps a time mark on files changed while it runs, so a script that imports such a module in the page gets a second copy of it with its own state. Start `npm run dev` anew first.
+- Some packages name a licence without its text. `scripts/licences/<package>.txt` holds it, and `npm run licences` puts it into `public/licences.txt`.

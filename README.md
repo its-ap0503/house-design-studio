@@ -26,3 +26,9 @@ Structural sizes and costs are estimates for early design. A licensed engineer h
 ## For developers
 
 `npm install`, `npm run tools`, `npm run dev`. The rest is in [COMMANDS](docs/COMMANDS.md), the code is explained in [CODE](docs/CODE.md), and what is done and next in [ROADMAP](docs/ROADMAP.md).
+
+## Licence
+
+House Design Studio is open source under the [Apache License 2.0](LICENSE), © 2026 Alok Pandey. You may use, change, share and sell it, as long as you keep the licence and the [notices](NOTICE).
+It comes without any warranty. The houses, drawings and pictures you make with it are yours.
+Parts by others keep [their own licences](public/licences.txt); [LICENSING](docs/LICENSING.md) lists what was checked. To help, see [CONTRIBUTING](CONTRIBUTING.md).

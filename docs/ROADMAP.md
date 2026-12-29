@@ -47,6 +47,7 @@ shine, textures and roof heights, and open as normal, fully editable projects.
   four cores). After a change to a home delete its PNG in `out/pictures/designs` and its file in `public/pictures/designs`.
 - An open plot is staked out with a lime line and corner stones until something fences it (`stakeOut` in `src/build/site.ts`).
 - The 3D view turns into a photo at rest: own noise filter first, Intel's denoiser after 64 light paths a pixel.
+- Open source under Apache 2.0: `LICENSE`, `NOTICE`, `CONTRIBUTING.md`; what was checked is in `docs/LICENSING.md`. The first installer with all licence texts will be the one after 1.2.0.
 
 ## Releases
 
