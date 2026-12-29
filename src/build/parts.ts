@@ -71,9 +71,9 @@ export class PartSet {
     return hit.mesh;
   }
 
-  /** Adds everything from a builder with named slots. */
-  add(cls: PartClass, entityId: Id | null, b: MeshBuilder, materials: Record<string, MaterialRef>, fallback: MaterialRef = 'plastic-white'): void {
-    for (const part of b.finish()) this.extra.push({ cls, entityId, levelId: this.levelId, material: materials[part.slot] ?? fallback, mesh: part });
+  /** Adds everything from a builder with named slots. `space` is the room it stands in, where the builder knows it. */
+  add(cls: PartClass, entityId: Id | null, b: MeshBuilder, materials: Record<string, MaterialRef>, space?: string): void {
+    for (const part of b.finish()) this.extra.push({ cls, entityId, levelId: this.levelId, material: materials[part.slot] ?? 'plastic-white', ...(space === undefined ? {} : { space }), mesh: part });
   }
 
   private extra: BuiltPart[] = [];

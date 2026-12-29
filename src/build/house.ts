@@ -167,19 +167,20 @@ function buildWalls(ctx: HouseContext, index: number): Chunk {
       if (low) {
         const parapet = first.wall.role === 'parapet';
         const mat = parapet ? project.facade.trim : faceFinish(project, geom, group.faces[0]!);
-        flat(set.mesh('wall', mat, first.wall.id), outer, holes, y1, true);
-        if (parapet) for (const q of offsetRegions([{ outer, holes }], 0.025)) prism(set.mesh('wall', mat, first.wall.id), q.outer, y1, y1 + 0.045, 0, q.holes);
-      } else flat(set.mesh('cap', 'wall-core'), outer, holes, y1, true);
-      if (group.base > 0.02) flat(set.mesh('wall', faceFinish(project, geom, group.faces[0]!), first.wall.id), outer, holes, y0, false);
+        const space = parapet ? 'outside' : group.faces[0]!.space;
+        flat(set.mesh('wall', mat, first.wall.id, { space }), outer, holes, y1, true);
+        if (parapet) for (const q of offsetRegions([{ outer, holes }], 0.025)) prism(set.mesh('wall', mat, first.wall.id, { space }), q.outer, y1, y1 + 0.045, 0, q.holes);
+      } else flat(set.mesh('cap', 'wall-core', null, { space: 'outside' }), outer, holes, y1, true);
+      if (group.base > 0.02) flat(set.mesh('wall', faceFinish(project, geom, group.faces[0]!), first.wall.id, { space: group.faces[0]!.space }), outer, holes, y0, false);
     }
   }
 
   for (const g of geom.walls.values()) {
     if (g.wall.role === 'glass' || g.wall.hidden) continue;
-    const left = sideInfo(ctx, geom, g, 'left');
-    const right = sideInfo(ctx, geom, g, 'right');
     for (const o of g.openings) {
       if (o.hidden) continue;
+      const left = sideInfo(ctx, geom, g, 'left', o.t);
+      const right = sideInfo(ctx, geom, g, 'right', o.t);
       const c = mad(g.wall.a, g.dir, o.t);
       const shape = openingShape(o);
       const l3: Vec3 = [g.normal.x, 0, -g.normal.y];
@@ -196,8 +197,8 @@ function buildWalls(ctx: HouseContext, index: number): Chunk {
         const along = dist(p, q);
         const wide = Math.abs(p.y - q.y) < 1e-6;
         const uv = (s: number, k: number): Vec2 => (wide ? { x: s, y: k } : { x: k, y: p.y + ((q.y - p.y) * s) / along });
-        for (const [k0, k1, mat] of [[-half, 0, right.finish], [0, half, left.finish]] as const) {
-          set.mesh('wall', mat, g.wall.id).quad(put(p, k0), put(p, k1), put(q, k1), put(q, k0), [uv(0, k0), uv(0, k1), uv(along, k1), uv(along, k0)]);
+        for (const [k0, k1, look] of [[-half, 0, right], [0, half, left]] as const) {
+          set.mesh('wall', look.finish, g.wall.id, { space: look.space }).quad(put(p, k0), put(p, k1), put(q, k1), put(q, k0), [uv(0, k0), uv(0, k1), uv(along, k1), uv(along, k0)]);
         }
       }
       if (o.sill < 0.02) {
@@ -206,7 +207,7 @@ function buildWalls(ctx: HouseContext, index: number): Chunk {
         const outer = [mad(a, g.normal, -half), mad(b, g.normal, -half), mad(b, g.normal, half), mad(a, g.normal, half)];
         const outside = left.outside !== right.outside;
         const mat = outside ? 'granite-black' : (o.type === 'void' ? left.floor : harder(left.floor, right.floor));
-        flat(set.mesh('floor', mat, null), outer, [], elev + 0.0015, true);
+        flat(set.mesh('floor', mat, null, { space: left.outside ? right.space : left.space }), outer, [], elev + 0.0015, true);
       }
     }
   }
@@ -257,12 +258,12 @@ interface SideInfo {
   space: string;
 }
 
-/** What lies on one side of a wall, judged at its longest face. */
-export function sideInfo(ctx: Pick<HouseContext, 'project'>, geom: LevelGeom, g: WallGeom, side: 'left' | 'right'): SideInfo {
+/** What lies on one side of a wall `t` metres along it. Where nothing begins there, its longest face tells. */
+function sideInfo(ctx: Pick<HouseContext, 'project'>, geom: LevelGeom, g: WallGeom, side: 'left' | 'right', t: number): SideInfo {
   let best: WallFace | null = null;
+  const worth = (f: WallFace): number => Math.abs(f.s1 - f.s0) + (Math.min(f.s0, f.s1) <= t && t <= Math.max(f.s0, f.s1) ? 1e3 : 0);
   for (const gr of geom.groups) for (const f of gr.faces) {
-    if (f.wallId !== g.wall.id || f.side !== side) continue;
-    if (!best || Math.abs(f.s1 - f.s0) > Math.abs(best.s1 - best.s0)) best = f;
+    if (f.wallId === g.wall.id && f.side === side && (!best || worth(f) > worth(best))) best = f;
   }
   if (!best) {
     const p = mad(add(g.wall.a, mul(g.dir, g.length / 2)), g.normal, (side === 'left' ? 1 : -1) * (g.half + 0.05));
@@ -277,6 +278,13 @@ export function sideInfo(ctx: Pick<HouseContext, 'project'>, geom: LevelGeom, g:
     finish: faceFinish(ctx.project, geom, best),
     floor: room ? resolveRef(ctx.project, room.floor) : 'granite-grey',
   };
+}
+
+/** Room that most corners of a railing are in. One that runs around the house is outside, though its middle is indoors. */
+function standsIn(geom: LevelGeom, path: readonly Vec2[]): string {
+  // A guard on the edge of a room lies on its outline, so look a hand's width around it.
+  const near = (p: Vec2, r: Region): boolean => [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([x, y]) => pointInRegion({ x: p.x + x!, y: p.y + y! }, r));
+  return geom.rooms.find((r) => path.filter((p) => near(p, r.region)).length > path.length / 2)?.id ?? 'outside';
 }
 
 /** Space on each side of an opening, looked up right at the opening. */
@@ -706,7 +714,7 @@ function buildSlabEntity(ctx: HouseContext, s: Slab): Chunk {
     for (const run of runs) buildRailing(b, run.map((p): Vec3 => [p.x, y1, -p.y]), { style: s.railing, height: 1.05 });
     const mats = railingMaterials(s.railing, s.railingMaterial && resolveRef(project, s.railingMaterial));
     if (s.railing === 'solid' && !s.railingMaterial) mats.base = project.facade.wall;
-    set.add('railing', s.id, b, mats);
+    set.add('railing', s.id, b, mats, geom ? standsIn(geom, ring) : 'outside');
   }
   return set.finish(`slab-entity:${s.id}`);
 }
@@ -845,7 +853,7 @@ function buildVoidGuards(ctx: HouseContext, index: number): Chunk {
     const style = ctx.byKind.stair[0]?.railing ?? 'glass';
     const b = new MeshBuilder('rail');
     guardRing(b, simplifyRing(ccw(r.region.outer)), level.elevation, geom, style === 'none' ? 'glass' : style);
-    set.add('railing', r.room.id, b, railingMaterials(style === 'none' ? 'glass' : style, ctx.byKind.stair[0]?.railingMaterial));
+    set.add('railing', r.room.id, b, railingMaterials(style === 'none' ? 'glass' : style, ctx.byKind.stair[0]?.railingMaterial), r.id);
   }
   return set.finish(`guards:${level.id}`);
 }
@@ -990,6 +998,8 @@ function buildRailingEntity(ctx: HouseContext, r: Railing): Chunk {
   const b = new MeshBuilder('rail');
   const mats = railingMaterials(r.style, r.material && resolveRef(project, r.material));
   const wall = resolveRef(project, r.plinthMaterial ?? project.facade.wall);
+  const geom = ctx.geoms[ctx.levels.findIndex((l) => l.id === r.levelId)];
+  const space = geom && r.use === 'railing' ? standsIn(geom, path) : 'outside';
   if (r.use === 'hedge') {
     const m = set.mesh('site', r.material ?? 'leaf-dark', r.id);
     const n = r.closed ? path.length : path.length - 1;
@@ -1009,8 +1019,8 @@ function buildRailingEntity(ctx: HouseContext, r: Railing): Chunk {
     const base = r.style === 'solid' || r.style === 'none' ? r.height : Math.min(r.height, r.plinth ?? 0.6);
     const th = 0.15;
     const n = r.closed ? path.length : path.length - 1;
-    const body = set.mesh('railing', wall, r.id);
-    const cope = set.mesh('railing', project.facade.trim, r.id);
+    const body = set.mesh('railing', wall, r.id, { space });
+    const cope = set.mesh('railing', project.facade.trim, r.id, { space });
     for (let i = 0; i < n; i++) {
       const p = path[i]!;
       const q = path[(i + 1) % path.length]!;
@@ -1036,7 +1046,7 @@ function buildRailingEntity(ctx: HouseContext, r: Railing): Chunk {
     }
   } else buildRailing(b, path.map((p): Vec3 => [p.x, y, -p.y]), { style: r.style, height: r.height, closed: r.closed });
   if (r.style === 'solid' && !r.material) mats.base = project.facade.wall;
-  set.add('railing', r.id, b, mats);
+  set.add('railing', r.id, b, mats, space);
   return set.finish(`railing:${r.id}`);
 }
 
