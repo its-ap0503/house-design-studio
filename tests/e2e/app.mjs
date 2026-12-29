@@ -69,6 +69,13 @@ try {
   await page.waitForSelector('.start');
   must((await page.title()).includes('House Design Studio'), 'the window opens');
   must(await page.evaluate(() => crossOriginIsolated), 'threads may share memory');
+  const by = await page.evaluate(() => {
+    const g = document.createElement('canvas').getContext('webgl2');
+    const info = g?.getExtension('WEBGL_debug_renderer_info');
+    return info ? String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'nothing';
+  });
+  // Windows draws 3D without a card about five times as fast as the browser's own stand-in.
+  if (process.platform === 'win32') must(!/swiftshader|nothing/i.test(by), `3D is drawn by the card or by Windows: ${by.slice(0, 70)}`);
   await page.waitForTimeout(1500);
   await shot('start');
 

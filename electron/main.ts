@@ -13,8 +13,9 @@ const EXT = '.house';
 // Laptops with two graphics chips start on the slow one unless told otherwise.
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
-// Keeps the 3D view alive on machines with no usable graphics driver.
-app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+// Keeps the 3D view alive on machines with no usable graphics driver. Windows draws it itself then, about five times as fast, unless somebody asks for this, as the tool that runs the tests does.
+if (process.platform === 'win32') app.commandLine.removeSwitch('enable-unsafe-swiftshader');
+else app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
 // The app works without the internet. These keep the browser inside it from looking for updates of its own.
 app.commandLine.appendSwitch('disable-background-networking');
